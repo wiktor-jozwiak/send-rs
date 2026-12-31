@@ -120,6 +120,16 @@ async fn main() -> anyhow::Result<()> {
             .build()?,
     };
     tokio::spawn(cleaner(app.clone()));
+    // Public files only: the browser may keep them but must revalidate (names are not hashed).
+    // .br and .gz variants are produced by the Dockerfile.
+    let files = Router::new()
+        .nest_service("/locales", compressed("public/locales"))
+        .nest_service("/assets", compressed("assets"))
+        .fallback_service(
+            compressed("static")
+                .not_found_service(Router::new().fallback(missing).with_state(app.clone())),
+        )
+        .layer(axum::middleware::map_response(cacheable));
     let router = Router::new()
         .route("/app.webmanifest", get(branding::manifest))
         .route("/404", get(missing))
@@ -153,12 +163,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/logout", post(accounts::logout))
         .route("/error", get(index))
         .route("/unsupported/{reason}", get(index))
-        .nest_service("/locales", ServeDir::new("public/locales"))
-        .nest_service("/assets", ServeDir::new("assets"))
-        .fallback_service(
-            ServeDir::new("static")
-                .not_found_service(Router::new().fallback(missing).with_state(app.clone())),
-        )
+        .fallback_service(files)
         .layer(axum::middleware::map_response(headers))
         .with_state(app);
     let listener =
@@ -307,12 +312,33 @@ async fn owner(
 async fn headers(mut r: Response) -> Response {
     const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; img-src 'self' blob: data: https:; worker-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
     for (k, v) in [
-        ("cache-control", "private,no-store"),
         ("referrer-policy", "no-referrer"),
         ("x-content-type-options", "nosniff"),
         ("content-security-policy", CSP),
     ] {
         r.headers_mut().insert(k, v.parse().unwrap());
+    }
+    r.headers_mut()
+        .entry(header::CACHE_CONTROL)
+        .or_insert(header::HeaderValue::from_static("private,no-store"));
+    r
+}
+
+fn compressed(dir: &str) -> ServeDir {
+    ServeDir::new(dir).precompressed_br().precompressed_gzip()
+}
+
+async fn cacheable(mut r: Response) -> Response {
+    if r.status().is_success() || r.status() == Code::NOT_MODIFIED {
+        let h = r.headers_mut();
+        h.insert(
+            header::CACHE_CONTROL,
+            header::HeaderValue::from_static("public,no-cache"),
+        );
+        h.insert(
+            header::VARY,
+            header::HeaderValue::from_static("accept-encoding"),
+        );
     }
     r
 }
