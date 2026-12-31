@@ -1,3 +1,8 @@
+mod i18n;
+mod output;
+mod ui;
+use i18n::tr;
+mod account;
 mod archive;
 mod history;
 mod transfer;
@@ -15,7 +20,8 @@ thread_local! {
  static CONFIG:RefCell<Value>=const{RefCell::new(Value::Null)};
  static FILES:RefCell<Vec<File>>=const{RefCell::new(Vec::new())};
  static LOCALE:RefCell<String>=const{RefCell::new(String::new())};
- static FTL:RefCell<String>=const{RefCell::new(String::new())};
+static ABORT:RefCell<Option<futures_util::future::AbortHandle>>=const{RefCell::new(None)};
+ static LAST:std::cell::Cell<u64>=const{std::cell::Cell::new(101)};
 }
 fn config() -> Value {
     CONFIG.with_borrow(Clone::clone)
@@ -41,15 +47,6 @@ fn text(id: &str, s: &str) {
 fn pair(pl: &str, en: &str) -> String {
     LOCALE.with_borrow(|l| if l.starts_with("pl") { pl } else { en }.into())
 }
-fn tr(key: &str, fallback: &str) -> String {
-    FTL.with_borrow(|f| {
-        f.lines()
-            .find_map(|s| s.strip_prefix(&format!("{key} = ")))
-            .filter(|s| !s.contains('{') && !s.is_empty())
-            .unwrap_or(fallback)
-            .into()
-    })
-}
 fn node(parent: &Element, tag: &str, s: &str) -> Element {
     let n = doc().create_element(tag).unwrap();
     n.set_text_content(Some(s));
@@ -73,25 +70,77 @@ fn run(f: impl Future<Output = Result<()>> + 'static) {
                 &e.as_string()
                     .unwrap_or_else(|| tr("errorPageHeader", "Transfer failed")),
             );
-            busy(false);
+            if ABORT.with_borrow(Option::is_none) {
+                busy(false);
+            }
         }
+    })
+}
+fn transfer_task(task: impl Future<Output = Result<()>> + 'static) {
+    if ABORT.with_borrow(Option::is_some) {
+        return;
+    }
+    let (handle, registration) = futures_util::future::AbortHandle::new_pair();
+    ABORT.set(Some(handle));
+    busy(true);
+    run(async move {
+        let result = futures_util::future::Abortable::new(task, registration).await;
+        ABORT.set(None);
+        busy(false);
+        result.unwrap_or(Ok(()))
     })
 }
 fn busy(b: bool) {
     el("go")
         .unchecked_into::<web_sys::HtmlButtonElement>()
         .set_disabled(b);
-    show("cancel", b);
-    show("progress", b);
+    for id in ["upload", "security", "incoming"] {
+        el(id).toggle_attribute_with_force("inert", b).unwrap();
+    }
+    for id in ["cancel", "progress"] {
+        show(id, b)
+    }
     if b {
         text("status", "");
         progress(0, 1)
+    } else {
+        text("progress-text", "");
+        LAST.set(101);
+        doc().set_title(config()["WEB_UI"]["TITLE"].as_str().unwrap_or("Send"));
+        if let Some(href) = el("favicon").get_attribute("data-href") {
+            let _ = el("favicon").set_attribute("href", &href);
+        }
     }
 }
 fn progress(n: u64, total: u64) {
+    let percent = 100 * n / total.max(1);
+    if LAST.replace(percent) == percent {
+        return;
+    }
     el("progress")
-        .set_attribute("value", &(100 * n / total.max(1)).to_string())
-        .unwrap()
+        .set_attribute("value", &percent.to_string())
+        .unwrap();
+    let label = if win().location().pathname().unwrap_or_default() == "/" {
+        "encryptingFile"
+    } else {
+        "downloadingTitle"
+    };
+    let info = i18n::format(
+        "fileSizeProgress",
+        &[("partialSize", &bytes(n)), ("totalSize", &bytes(total))],
+    );
+    text(
+        "progress-text",
+        &format!("{} {percent}% {info}", tr(label, "")),
+    );
+    if doc().hidden() {
+        doc().set_title(&format!("{percent}%"))
+    }
+    let svg = format!(
+        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'><circle cx='18' cy='18' r='15.915' fill='none' stroke='#ddd' stroke-width='4'/><circle cx='18' cy='18' r='15.915' fill='none' stroke='#0a84ff' stroke-width='4' stroke-dasharray='{percent} 100' transform='rotate(-90 18 18)'/></svg>"
+    );
+    let url = format!("data:image/svg+xml,{}", js_sys::encode_uri_component(&svg));
+    let _ = el("favicon").set_attribute("href", &url);
 }
 fn bytes(n: u64) -> String {
     if n < 1024 {
@@ -122,16 +171,10 @@ fn number(v: &Value) -> u64 {
 fn select(e: &Element, values: &Value, default: u64, time: bool) {
     for v in values.as_array().unwrap() {
         let n = number(v);
-        let s = if !time {
-            n.to_string()
-        } else if n.is_multiple_of(86400) {
-            format!("{} d", n / 86400)
-        } else if n.is_multiple_of(3600) {
-            format!("{} h", n / 3600)
-        } else if n.is_multiple_of(60) {
-            format!("{} min", n / 60)
+        let s = if time {
+            i18n::duration(n)
         } else {
-            format!("{n} s")
+            i18n::count("downloadCount", "num", n)
         };
         let o = node(e, "option", &s);
         o.set_attribute("value", &n.to_string()).unwrap();
@@ -160,16 +203,48 @@ fn render_files() {
             });
         }
     });
-    show("go", FILES.with_borrow(|v| !v.is_empty()));
+    let any = FILES.with_borrow(|v| !v.is_empty());
+    for id in ["options", "security", "go"] {
+        show(id, any)
+    }
+    let total = FILES.with_borrow(|v| v.iter().map(|x| x.size() as u64).sum());
+    text(
+        "total",
+        &if any {
+            i18n::format("totalSize", &[("size", &bytes(total))])
+        } else {
+            String::new()
+        },
+    );
+    show(
+        "login-cta",
+        !any && config()["ACCOUNTS"]["enabled"] == true && config()["ACCOUNTS"]["signedIn"] != true,
+    );
+    if !any {
+        input("password").set_value("");
+        input("protect").set_checked(false);
+        input("password").set_type("password");
+        let _ = el("eye-icon").set_attribute("src", "/assets/eye.svg");
+        show("passfield", false);
+        text("passwarn", "");
+    }
 }
 fn add(list: Option<web_sys::FileList>) {
     let Some(list) = list else { return };
+    add_files((0..list.length()).filter_map(|i| list.get(i)).collect())
+}
+fn add_files(files: Vec<File>) {
+    if ABORT.with_borrow(Option::is_some) || !el("share").has_attribute("hidden") {
+        return;
+    }
+    if FILES.with_borrow(|files| files.is_empty()) && !files.is_empty() {
+        archive::start();
+    }
     let c = config();
     let limits = &c["LIMITS"];
     FILES.with_borrow_mut(|fs| {
         text("status", "");
-        for i in 0..list.length() {
-            let Some(f) = list.get(i) else { continue };
+        for f in files {
             if fs.iter().any(|a| {
                 a.name() == f.name()
                     && a.size() == f.size()
@@ -177,16 +252,16 @@ fn add(list: Option<web_sys::FileList>) {
             }) {
                 continue;
             }
-            if fs.len() as u64 >= number(&limits["MAX_FILES_PER_ARCHIVE"])
-                || fs.iter().map(|x| x.size() as u64).sum::<u64>() + f.size() as u64
-                    > number(&limits["MAX_FILE_SIZE"])
-            {
+            let max_count = number(&limits["MAX_FILES_PER_ARCHIVE"]);
+            let max_size = number(&limits["MAX_FILE_SIZE"]);
+            if fs.len() as u64 >= max_count {
+                text("status", &i18n::count("tooManyFiles", "count", max_count));
+                break;
+            }
+            if fs.iter().map(|x| x.size() as u64).sum::<u64>() + f.size() as u64 > max_size {
                 text(
                     "status",
-                    &pair(
-                        "Przekroczono limit plików lub rozmiaru.",
-                        "File count or size limit exceeded.",
-                    ),
+                    &i18n::format("fileTooBig", &[("size", &bytes(max_size))]),
                 );
                 break;
             }
@@ -196,26 +271,18 @@ fn add(list: Option<web_sys::FileList>) {
     render_files();
 }
 fn sender(c: &Value) {
-    let account = &c["ACCOUNTS"];
-    if account["enabled"] == true {
-        show("login", true);
-        if account["signedIn"] == true {
-            text("login", &tr("signOut", "Sign out"));
-            el("login").set_attribute("href", "#").unwrap();
-            click(&el("login"), || {
-                run(async {
-                    Request::post("/logout").send().await.map_err(err)?;
-                    win().location().replace("/")
-                })
-            });
-        } else {
-            text("login", &tr("signInOnlyButton", "Sign in"));
-            if account["required"] == true {
-                text("title", &tr("signInOnlyButton", "Sign in"));
-                return;
-            }
-        }
-    }
+    show("intro", true);
+    el("main").set_class_name("sender");
+    text(
+        "login-cta",
+        &i18n::format(
+            "signInSizeBump",
+            &[("size", &bytes(number(&c["LIMITS"]["MAX_FILE_SIZE"])))],
+        ),
+    );
+    click(&el("login-cta"), || {
+        el("login").unchecked_into::<web_sys::HtmlElement>().click()
+    });
     let d = &c["DEFAULTS"];
     select(
         &el("time"),
@@ -230,30 +297,38 @@ fn sender(c: &Value) {
         false,
     );
     show("upload", true);
-    show("security", true);
-    text("title", &tr("introTitle", "Share files privately"));
+    text("intro-title", &tr("introTitle", "Share files privately"));
     text(
-        "description",
+        "intro-description",
         c["WEB_UI"]["DESCRIPTION"]
             .as_str()
             .filter(|s| !s.is_empty())
-            .unwrap_or(&pair(
-                "Pliki są szyfrowane w przeglądarce. Link wygasa automatycznie.",
-                "Files are encrypted in your browser. The link expires automatically.",
-            )),
+            .unwrap_or(&tr("introDescription", "")),
     );
     text("pick", &tr("addFilesButton", "Choose files"));
+    text("drag", &tr("dragAndDropFiles", "Drop files here"));
     text(
         "hint",
-        &format!(
-            "{} · max. {}",
-            tr("dragAndDropFiles", "Drop files here"),
-            bytes(number(&c["LIMITS"]["MAX_FILE_SIZE"]))
+        &i18n::format(
+            "orClickWithSize",
+            &[("size", &bytes(number(&c["LIMITS"]["MAX_FILE_SIZE"])))],
         ),
     );
     text("expiry", &pair("Wygasa po", "Expires after"));
     text("count", &pair("Limit pobrań", "Download limit"));
     text("passlabel", &tr("addPassword", "Optional password"));
+    input("password").set_placeholder(&tr("unlockInputPlaceholder", "Password"));
+    EventListener::new(&el("protect"), "change", |_| {
+        let checked = input("protect").checked();
+        show("passfield", checked);
+        if checked {
+            let _ = input("password").focus();
+        } else {
+            input("password").set_value("");
+            text("passwarn", "");
+        }
+    })
+    .forget();
     text("go", &tr("uploadButton", "Upload"));
     EventListener::new(&el("files"), "change", |_| {
         add(input("files").files());
@@ -270,19 +345,42 @@ fn sender(c: &Value) {
     })
     .forget();
     EventListener::new(&doc(), "paste", |e| {
-        add(e
+        if e.target()
+            .is_some_and(|t| t.is_instance_of::<HtmlInputElement>())
+        {
+            return;
+        }
+        let Some(data) = e
             .unchecked_ref::<web_sys::ClipboardEvent>()
             .clipboard_data()
-            .and_then(|d| d.files()))
+        else {
+            return;
+        };
+        if data.files().is_some_and(|l| l.length() > 0) {
+            add(data.files());
+            return;
+        }
+        if let Ok(value) = data.get_data("text/plain")
+            && !value.is_empty()
+        {
+            let options = web_sys::FilePropertyBag::new();
+            options.set_type("text/plain");
+            if let Ok(file) = File::new_with_str_sequence_and_options(
+                &Array::of1(&value.into()),
+                "pasted.txt",
+                &options,
+            ) {
+                add_files(vec![file])
+            }
+        }
     })
     .forget();
-    click(&el("go"), || {
-        busy(true);
-        run(transfer::upload())
-    });
+    click(&el("go"), || transfer_task(transfer::upload()));
     add(input("files").files());
     input("files").set_value("");
-    history::show_items();
+    if let Err(e) = history::show_items() {
+        text("sync-status", &e.as_string().unwrap_or_default())
+    }
 }
 #[wasm_bindgen(start)]
 pub fn start() {
@@ -291,49 +389,58 @@ pub fn start() {
         let ui = &c["WEB_UI"];
         let title = ui["TITLE"].as_str().unwrap_or("Send");
         doc().set_title(title);
-        text("brand", title);
         let locale = ui["LOCALE"]
             .as_str()
-            .filter(|s| !s.is_empty())
-            .map(str::to_string)
+            .filter(|v| !v.is_empty())
+            .map(String::from)
             .or_else(|| win().navigator().language())
             .unwrap_or_default();
-        for lang in [locale.as_str(), locale.split('-').next().unwrap(), "en-US"] {
-            if !lang.is_empty()
-                && lang.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
-                && let Ok(r) = get(&format!("/locales/{lang}/send.ftl")).await
-            {
-                FTL.set(r.text().await.map_err(err)?);
-                LOCALE.set(lang.into());
-                doc()
-                    .document_element()
-                    .unwrap()
-                    .set_attribute("lang", lang)?;
-                break;
-            }
-        }
+        i18n::init(&locale).await?;
         CONFIG.set(c.clone());
         text("status", "");
         text("cancel", &tr("deletePopupCancel", "Cancel"));
-        if let Some(url) = ui["FOOTER_SOURCE_URL"]
-            .as_str()
-            .filter(|s| s.starts_with("https://"))
-        {
-            el("source").set_attribute("href", url)?
+        click(&el("cancel"), || {
+            ABORT.with_borrow(|h| {
+                if let Some(h) = h {
+                    h.abort()
+                }
+            })
+        });
+        el("favicon").set_attribute(
+            "data-href",
+            &el("favicon").get_attribute("href").unwrap_or_default(),
+        )?;
+        ui::setup(ui)?;
+        let path = win().location().pathname()?;
+        if path == "/index.html" {
+            return win().location().replace("/");
         }
-        if !win().is_secure_context() {
-            return Err(pair(
-                "Wymagany jest HTTPS lub localhost.",
-                "Use HTTPS or localhost.",
-            )
-            .into());
+        if !win().is_secure_context() || path.starts_with("/unsupported/") {
+            return ui::unsupported(path.ends_with("/outdated"));
         }
-        let loc = win().location();
-        let path = loc.pathname()?;
+        let allowed = ui::accounts(&c)?;
         if let Some(id) = path.strip_prefix("/download/") {
-            transfer::recipient(id.trim_end_matches('/').to_owned()).await?
+            if let Err(e) = transfer::recipient(id.trim_end_matches('/').to_owned()).await {
+                if e.as_string() == Some(tr("expiredTitle", "Link expired"))
+                    || e.as_string() == Some(tr("passwordTryAgain", "Incorrect password"))
+                {
+                    ui::finish(
+                        &tr("expiredTitle", "Link expired"),
+                        &tr("trySendDescription", ""),
+                        "notFound",
+                    )
+                } else {
+                    return Err(e);
+                }
+            }
+        } else if path == "/" {
+            if allowed {
+                sender(&c)
+            }
+        } else if path == "/error" {
+            ui::finish(&tr("errorPageHeader", "Error"), "", "error")
         } else {
-            sender(&c)
+            ui::finish(&tr("expiredTitle", "Link expired"), "", "notFound")
         }
         Ok(())
     })

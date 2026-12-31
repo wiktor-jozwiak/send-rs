@@ -2,7 +2,7 @@
 
 ## Jak duży plik można wysłać?
 
-Domyślny limit to 2,5 GiB dla całej przesyłki. Administrator ustala go w MAX_FILE_SIZE. Przeglądarka musi mieć zasoby na utworzenie końcowego pliku Blob i ewentualnego ZIP.
+Domyślny limit to 2,5 GiB dla całej przesyłki. Administrator ustala go w MAX_FILE_SIZE. Przeglądarki bez strumieniowego zapisu przez service workera muszą mieć zasoby na utworzenie końcowego pliku Blob i ewentualnego ZIP.
 
 ## Czego wymaga przeglądarka?
 
@@ -10,7 +10,7 @@ Klient wymaga WebAssembly, modułów JavaScript, WebSocket i strumieni Fetch. U�
 
 ## Dlaczego link wygasł?
 
-Link traci ważność po upływie ustawionego czasu, wyczerpaniu pobrań lub usunięciu przez właściciela. Licznik zmienia się przy rozpoczęciu autoryzowanego pobrania. Wyświetlenie metadanych nie zużywa limitu.
+Link traci ważność po upływie ustawionego czasu, wyczerpaniu pobrań lub usunięciu przez właściciela. W trakcie przesyłania serwer rezerwuje jedno pobranie. Po przekazaniu ostatniej części danych do odpowiedzi zwiększa licznik. Jeśli wcześniej wykryje przerwanie transferu, zwalnia rezerwację. Wyświetlenie metadanych nie zużywa limitu.
 
 ## Czy można odzyskać zgubiony klucz?
 

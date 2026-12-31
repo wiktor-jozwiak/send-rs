@@ -64,6 +64,21 @@ pub async fn fetch(a: &mut App, id: &str) -> Result<Meta> {
     {
         return Err(Code::NOT_FOUND);
     }
+    if meta.contains_key("prefix") {
+        // Register legacy, prefixed object names when accessed.
+        let name = path(id, &meta)?;
+        let ttl: i64 = a.db.ttl(id).await.map_err(err)?;
+        if ttl >= 0 {
+            redis::cmd("ZADD")
+                .arg(QUEUE)
+                .arg("NX")
+                .arg(now() + ttl as u64)
+                .arg(name.as_ref())
+                .query_async::<()>(&mut a.db)
+                .await
+                .map_err(err)?;
+        }
+    }
     Ok(meta)
 }
 pub fn path(id: &str, m: &Meta) -> Result<Key> {
@@ -94,10 +109,14 @@ async fn sweep(a: &mut App) -> Result<()> {
         .await
         .map_err(err)?;
     for id in ids {
-        if !valid(&id) {
+        let record = match id.split_once('-') {
+            Some((prefix, record)) if prefix.parse::<u32>().is_ok() => record,
+            _ => id.as_str(),
+        };
+        if !valid(record) {
             continue;
         }
-        let ttl: i64 = a.db.ttl(&id).await.map_err(err)?;
+        let ttl: i64 = a.db.ttl(record).await.map_err(err)?;
         if ttl >= 0 {
             a.db.zadd::<_, _, _, ()>(QUEUE, &id, now() + ttl as u64 + 1)
                 .await
@@ -118,7 +137,7 @@ async fn sweep(a: &mut App) -> Result<()> {
     }
     Ok(())
 }
-fn now() -> u64 {
+pub(super) fn now() -> u64 {
     std::time::UNIX_EPOCH.elapsed().unwrap().as_secs()
 }
 pub async fn cleaner(mut a: App) {

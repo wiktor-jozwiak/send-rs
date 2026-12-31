@@ -156,3 +156,10 @@ shareLinkButton = Udostępnij odnośnik
 shareMessage = Pobierz „{ $name }” za pomocą { -send-brand }: prostego i bezpiecznego udostępniania plików
 trailheadPromo = Jest sposób na ochronę swojej prywatności. Dołącz do Firefoksa.
 learnMore = Więcej informacji.
+
+footerText = Projekt niezależny od Mozilli i Firefoksa.
+footerLinkSource = Kod źródłowy
+footerLinkCli = CLI
+footerLinkDonate = Wesprzyj
+footerLinkDmca = DMCA
+sponsoredByThunderbird = Sponsorowane przez Thunderbird

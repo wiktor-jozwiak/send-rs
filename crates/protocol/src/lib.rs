@@ -28,6 +28,9 @@ fn derive<const N: usize>(secret: &[u8], salt: &[u8], info: &[u8]) -> [u8; N] {
         .unwrap();
     key
 }
+pub fn file_list_key(material: &[u8]) -> [u8; 16] {
+    derive(material, b"", b"fileList")
+}
 pub fn auth(secret: &[u8]) -> [u8; 64] {
     derive(secret, b"", b"authentication")
 }

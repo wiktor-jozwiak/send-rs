@@ -14,10 +14,15 @@ futures-util.workspace=true
 wasm-bindgen="=0.2.131"
 wasm-bindgen-futures="0.4"
 js-sys="0.3"
-web-sys={version="0.3",features=["Window","Document","Element","HtmlElement","HtmlInputElement","HtmlAnchorElement","HtmlSelectElement","FileList","File","Url","Blob","BlobPropertyBag","Location","Storage","Crypto","Navigator","Clipboard","Event","EventTarget","DragEvent","DataTransfer","ClipboardEvent","ReadableStream","WebSocket","Node","HtmlButtonElement"]}
+web-sys={version="0.3",features=["Window","Document","Element","HtmlElement","HtmlInputElement","HtmlAnchorElement","HtmlSelectElement","FileList","File","Url","Blob","BlobPropertyBag","Location","Storage","Crypto","Navigator","Clipboard","Event","EventTarget","DragEvent","DataTransfer","ClipboardEvent","ReadableStream","WritableStreamDefaultWriter","WebSocket","Node","HtmlButtonElement","KeyboardEvent","CssStyleDeclaration","HtmlDialogElement","HtmlFormElement","UrlSearchParams","DocumentFragment","DomTokenList","HtmlImageElement","FilePropertyBag"]}
 gloo-net={version="0.6",features=["http","websocket"]}
 gloo-events="0.2"
 gloo-timers={version="0.3",features=["futures"]}
 wasm-streams="0.4"
 qrcode={version="0.14",default-features=false,features=["svg"]}
 zip={version="9.10",default-features=false}
+fluent-bundle="0.16"
+unic-langid="0.9"
+sha2.workspace=true
+aes-gcm={version="0.10",default-features=false,features=["aes","alloc"]}
+p256={version="0.13",default-features=false,features=["ecdh","arithmetic"]}

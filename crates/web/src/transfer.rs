@@ -2,7 +2,7 @@ use super::*;
 use futures_util::{SinkExt, StreamExt};
 use gloo_net::websocket::{Message, futures::WebSocket};
 use gloo_timers::future::TimeoutFuture;
-fn random() -> Result<[u8; 16]> {
+pub(super) fn random() -> Result<[u8; 16]> {
     let mut b = [0; 16];
     win().crypto()?.get_random_values_with_u8_array(&mut b)?;
     Ok(b)
@@ -25,6 +25,11 @@ fn selected(id: &str) -> Result<u64> {
         .map_err(err)
 }
 pub async fn upload() -> Result<()> {
+    if input("protect").checked() && input("password").value().is_empty() {
+        return Err(tr("unlockInputPlaceholder", "Password").into());
+    }
+    history::capacity().await?;
+    let started = js_sys::Date::now();
     let files = FILES.with_borrow(Clone::clone);
     let first = files.first().ok_or_else(bad)?;
     let parts = Array::new();
@@ -95,11 +100,19 @@ pub async fn upload() -> Result<()> {
         reply["url"].as_str().ok_or_else(bad)?,
         encode(&secret)
     );
+    let elapsed = (js_sys::Date::now() - started).max(1.0);
     let entry = history::Entry {
         id: reply["id"].as_str().ok_or_else(bad)?.into(),
         token: reply["ownerToken"].as_str().ok_or_else(bad)?.into(),
         url: url.clone(),
-        name,
+        name: name.clone(),
+        details: serde_json::from_value(json!({
+            "manifest":meta["manifest"],"size":size,"dlimit":limit,"dtotal":0,
+            "time":elapsed as u64,"speed":size as f64/(elapsed/1000.0),
+            "createdAt":js_sys::Date::now() as u64,"timeLimit":ttl,
+            "secretKey":encode(&secret),"hasPassword":!pass.is_empty()
+        }))
+        .map_err(err)?,
         expires: js_sys::Date::now() as u64 + ttl * 1000,
     };
     if !pass.is_empty()
@@ -110,39 +123,37 @@ pub async fn upload() -> Result<()> {
         let _ = entry.post("delete", json!({})).await;
         return Err(e);
     }
-    entry.store();
-    busy(false);
+    if let Err(e) = entry.store() {
+        text("sync-status", &e.as_string().unwrap_or_default())
+    }
+    ui::tally("totalUploads");
+    show("cancel", false);
+    input("password").set_value("");
     for id in ["go", "upload", "security", "description"] {
         show(id, false)
     }
-    text("title", &tr("copyLinkDescription", "Share your link"));
+    text("title", &tr("notifyUploadEncryptDone", "Ready"));
+    text(
+        "share-name",
+        &format!("{} {}", tr("copyLinkDescription", ""), name),
+    );
     show("share", true);
     input("link").set_value(&url);
     text("copy", &tr("copyLinkButton", "Copy link"));
     text("again", &pair("Wyślij kolejne pliki", "Send more files"));
     click(&el("copy"), || {
-        run(async {
-            input("link").select();
-            JsFuture::from(
-                win()
-                    .navigator()
-                    .clipboard()
-                    .write_text(&input("link").value()),
-            )
-            .await?;
-            text("copy", &tr("copiedUrl", "Copied"));
-            Ok(())
-        })
+        run(ui::copy(input("link").value(), el("copy")))
     });
-    let qr = qrcode::QrCode::new(url.as_bytes())
-        .map_err(err)?
-        .render::<qrcode::render::svg::Color>()
-        .max_dimensions(280, 280)
-        .build();
-    el("qr").set_inner_html(&qr);
-    click(&el("qrbutton"), || {
-        let _ = el("qr").toggle_attribute("hidden");
-    });
+    click(&el("qrbutton"), || ui::qr(&input("link").value()));
+    if ui::can_share() {
+        show("native", true);
+        text("native", &tr("shareLinkButton", "Share link"));
+        click(&el("native"), move || {
+            run(ui::share(input("link").value(), name.clone()))
+        });
+    }
+    history::refresh().await;
+    ui::survey()?;
     Ok(())
 }
 fn nonce(r: &Response) -> Result<String> {
@@ -168,14 +179,20 @@ async fn signed(path: &str, key: &[u8], mut n: String) -> Result<Response> {
 }
 pub async fn recipient(id: String) -> Result<()> {
     text("title", &tr("downloadTitle", "Download files"));
+    text("description", &tr("downloadDescription", ""));
     let loc = win().location();
+    if !(10..=16).contains(&id.len()) || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(tr("expiredTitle", "Link expired").into());
+    }
     let r = get(&format!("/api/exists/{id}")).await?;
     let n = nonce(&r)?;
     let pwd = r.json::<Value>().await.map_err(err)?["requiresPassword"] == true;
     let secret = decode(loc.hash()?.trim_start_matches('#'))
         .filter(|v| v.len() == 16)
-        .ok_or_else(bad)?;
+        .ok_or_else(|| JsValue::from(tr("expiredTitle", "Link expired")))?;
     if pwd {
+        show("protect", false);
+        el("protect-label").set_attribute("for", "password")?;
         show("security", true);
         text("passlabel", &tr("unlockInputPlaceholder", "Password"));
         let b = node(
@@ -183,13 +200,27 @@ pub async fn recipient(id: String) -> Result<()> {
             "button",
             &tr("unlockButtonLabel", "Unlock"),
         );
+        b.set_id("unlock");
+        input("password").focus()?;
         click(&b, move || {
+            let button = el("unlock").unchecked_into::<web_sys::HtmlButtonElement>();
+            if button.disabled() || input("password").value().is_empty() {
+                return;
+            }
+            button.set_disabled(true);
             let id = id.clone();
             let n = n.clone();
             let secret = secret.clone();
             run(async move {
-                let key = password(&input("password").value(), &win().location().href()?);
-                prepare(id, secret, key, n).await
+                let url = web_sys::Url::new(&win().location().href()?)?;
+                url.set_search("");
+                let key = password(&input("password").value(), &url.href());
+                let result = prepare(id, secret, key, n).await;
+                if result.is_err() {
+                    button.set_disabled(false);
+                    input("password").select();
+                }
+                result
             })
         });
         Ok(())
@@ -205,15 +236,17 @@ async fn prepare(id: String, secret: Vec<u8>, key: [u8; 64], n: String) -> Resul
     let cipher = decode(v["metadata"].as_str().ok_or_else(bad)?).ok_or_else(bad)?;
     let meta: Value =
         serde_json::from_slice(&metadata(&secret, &cipher, false).ok_or_else(bad)?).map_err(err)?;
+    node(&el("incoming"), "p", &tr("downloadDescription", ""));
     show("security", false);
+    input("password").set_value("");
     text("status", "");
     text("title", meta["name"].as_str().ok_or_else(bad)?);
     text(
         "description",
         &format!(
-            "{} · {} min",
+            "{} · {}",
             bytes(number(&meta["size"])),
-            number(&v["ttl"]).div_ceil(60000)
+            i18n::left(number(&v["ttl"]))
         ),
     );
     if let Some(files) = meta["manifest"]["files"].as_array().filter(|v| v.len() > 1) {
@@ -224,11 +257,23 @@ async fn prepare(id: String, secret: Vec<u8>, key: [u8; 64], n: String) -> Resul
             node(&row, "small", &bytes(number(&f["size"])));
         }
     }
-    text("go", &tr("downloadButtonLabel", "Download"));
+    if number(&meta["size"]) > 256 * 1024 * 1024 && !output::available().await {
+        let warning = node(&el("incoming"), "div", &tr("noStreamsWarning", ""));
+        warning.set_class_name("notice");
+        let copy = node(&warning, "button", &tr("noStreamsOptionCopy", "Copy link"));
+        let target = copy.clone();
+        let url = win().location().href()?;
+        click(&copy, move || run(ui::copy(url.clone(), target.clone())));
+        let firefox = node(&warning, "a", &tr("noStreamsOptionFirefox", "Firefox"));
+        firefox.set_attribute("href", "https://www.mozilla.org/firefox/new/")?;
+        text("go", &tr("noStreamsOptionDownload", "Continue"));
+    } else {
+        text("go", &tr("downloadButtonLabel", "Download"));
+    }
+
     show("go", true);
     click(&el("go"), move || {
-        busy(true);
-        run(download(
+        transfer_task(download(
             id.clone(),
             secret.clone(),
             key,
@@ -245,16 +290,14 @@ async fn download(
     n: String,
     meta: Value,
 ) -> Result<()> {
+    let mut archive = archive::Archive::new(&meta)?;
     let r = signed(&format!("/api/download/{id}"), &key, n).await?;
     let mut stream =
         wasm_streams::ReadableStream::from_raw(r.body().ok_or_else(bad)?).into_stream();
     let mut buffer = Vec::new();
     let mut records = None;
     let mut rs = RECORD;
-    // Let the browser move completed blocks to its Blob storage instead of
-    // retaining every decrypted Uint8Array until the transfer has ended.
-    let blocks = Array::new();
-    let parts = Array::new();
+    let output = output::Output::new(meta["name"].as_str().ok_or_else(bad)?).await;
     let total = number(&meta["size"]);
     let mut processed = 0;
     while let Some(chunk) = stream.next().await {
@@ -281,11 +324,7 @@ async fn download(
             if processed > total {
                 return Err(bad());
             }
-            parts.push(&Uint8Array::from(p.as_slice()));
-            if parts.length() >= 64 {
-                blocks.push(Blob::new_with_u8_array_sequence(&parts)?.as_ref());
-                parts.set_length(0);
-            }
+            output.write(&archive.push(&p, false)?).await?;
             pos += rs;
         }
         buffer.drain(..pos);
@@ -298,22 +337,16 @@ async fn download(
     if processed + p.len() as u64 != total {
         return Err(bad());
     }
-    parts.push(&Uint8Array::from(p.as_slice()));
-    blocks.push(Blob::new_with_u8_array_sequence(&parts)?.as_ref());
-    let blob = archive::pack(Blob::new_with_blob_sequence(&blocks)?, &meta).await?;
-    let url = web_sys::Url::create_object_url_with_blob(&blob)?;
-    let a = doc()
-        .create_element("a")?
-        .unchecked_into::<web_sys::HtmlAnchorElement>();
-    a.set_href(&url);
-    a.set_download(&archive::safe(meta["name"].as_str().unwrap_or("file")));
-    a.click();
-    gloo_timers::callback::Timeout::new(60000, move || {
-        let _ = web_sys::Url::revoke_object_url(&url);
-    })
-    .forget();
-    busy(false);
-    show("go", false);
-    text("status", &tr("downloadFinish", "Download complete"));
+    output.write(&archive.push(&p, true)?).await?;
+    output.finish().await?;
+    ui::tally("totalDownloads");
+    for id in ["go", "incoming", "download-notice"] {
+        show(id, false)
+    }
+    ui::finish(
+        &tr("downloadFinish", "Download complete"),
+        &tr("trySendDescription", ""),
+        "completed",
+    );
     Ok(())
 }

@@ -22,12 +22,12 @@ Polecenie `docker compose stop` zatrzymuje usługi. Polecenie `docker compose st
 | [crates/server](crates/server/src/main.rs) | Axum i Tokio, HTTP, WebSocket, konta, magazyn obiektów, wygasanie |
 | [crates/protocol](crates/protocol/src/lib.rs) | Format rekordów Send v3, AES-128-GCM, HKDF, PBKDF2 i HMAC-SHA-256 |
 | [crates/web](crates/web/src/lib.rs) | Rust kompilowany do WebAssembly, szyfrowanie w przeglądarce, ZIP, hasła, kod QR i lokalna historia |
-| [static](static) | HTML, CSS i uruchomienie modułu WASM |
+| [static](static) | HTML, CSS, uruchomienie WASM i przekazanie strumienia do przeglądarki |
 | [android](android/README.md), [ios](ios) | Natywne widoki Kotlin i Swift używające tego samego klienta WWW |
 
 Klucz pliku powstaje w przeglądarce. Serwer odbiera szyfrogram, zaszyfrowane metadane i klucz uwierzytelniający. Zobacz [opis protokołu](docs/encryption.md). Historia w przeglądarce zawiera pełne linki i tokeny właściciela. Używaj zaufanego profilu przeglądarki.
 
-Valkey obsługuje TTL metadanych, liczniki, kolejkę sprzątania i sesje. Skrypt Lua atomowo sprawdza aktualność podpisanego wyzwania i rozlicza pobranie. **Rozpoczęte pobranie zużywa limit także po zerwaniu połączenia.** Ostatnie pobranie lub usunięcie linku blokuje kolejne żądania od razu. Serwer sprawdza kolejkę fizycznego usuwania co 5 sekund. Zachowuj kopie obu wolumenów razem.
+Valkey obsługuje TTL metadanych, liczniki, kolejkę sprzątania i sesje. Serwer rezerwuje pobranie atomowo. Po przekazaniu ostatniego fragmentu do odpowiedzi zalicza transfer, a po wcześniejszym przerwaniu zwalnia rezerwację. Stan dotyczy przesłania danych przez serwer. Nie gwarantuje zapisania pliku na dysku odbiorcy. Serwer sprawdza kolejkę fizycznego usuwania co 5 sekund. Zachowuj kopie obu wolumenów razem.
 
 ## Konfiguracja
 
@@ -46,6 +46,14 @@ Compose przekazuje zmienne wymienione w [docker-compose.yml](docker-compose.yml)
 | `ARCHIVE_NAME_PREFIX`, `ARCHIVE_NAME_TEMPLATE` | Nazwa ZIP, np. `{prefix}-{datetime}-{filename}` |
 | `CUSTOM_LOCALE`, `CUSTOM_TITLE`, `CUSTOM_DESCRIPTION`, `SHOW_DELETE_CONFIRM`, `SEND_FOOTER_SOURCE_URL` | Ustawienia strony. Dla języka polskiego wpisz `pl`. |
 | `FXA_URL`, `FXA_CLIENT_ID`, `FXA_KEY_SCOPE`, `FXA_REQUIRED` | Opcjonalne logowanie OAuth z PKCE, zwrot do `/oauth`. Wymaga dostawcy obsługującego weryfikację tokenu FxA. |
+
+## Konta, historia i wygląd
+
+[Konfiguracja Firefox Accounts i migracja danych](docs/accounts.md) opisuje wymagania dostawcy, przepływ kluczy, odświeżanie tokenów, odzyskiwanie historii i zgodność ze starszymi listami.
+
+Interfejs zawiera wybór, przeciąganie i wklejanie plików lub tekstu, podgląd hasła, ograniczenia i anulowanie transferu, szczegóły archiwum, kopiowanie, kody QR oraz udostępnianie systemowe tam, gdzie jest dostępne. W historii sprawdzisz liczbę pobrań i czas pozostały do wygaśnięcia, zmienisz limit lub usuniesz plik. Przycisk ↻ wymusza odświeżenie.
+
+Klient używa słowników Fluent z fallbackiem do en-US i trybu ciemnego według ustawień urządzenia. Do zmiany wyglądu służą zmienne `UI_COLOR_*`, `UI_CUSTOM_ASSETS_*` i `UI_CUSTOM_CSS`. Własny arkusz CSS udostępnij z tej samej domeny. Stopkę konfigurują `SEND_FOOTER_*_URL` i `CUSTOM_FOOTER_*`. Pola `SEND_*_NOTICE_HTML` przyjmują HTML od zaufanego administratora. Można włączyć `SHOW_THUNDERBIRD_SPONSOR` i ankietę `SURVEY_URL`. Pełna lista nazw jest w pliku Compose.
 
 ## Praca bez Dockera dla serwera WWW
 
@@ -76,19 +84,25 @@ npm ci --prefix tests
 (cd tests && npx playwright install chromium)
 BROWSER=1 node tests/api.mjs
 node tests/browser.mjs
+NO_STREAMS=1 node tests/browser.mjs
+node tests/interrupted.mjs
 ```
 
-Test logowania uruchamia lokalny symulator dostawcy oraz własny serwer na porcie 18446. Użyj osobnej bazy testowej Valkey.
+Dodatkowe testy uruchamiają własne serwery na portach 18446–18448 oraz lokalny symulator dostawcy. Użyj osobnej bazy testowej Valkey. Testy wymagają wcześniej zbudowanego klienta WASM.
 
 ```sh
 cargo build --locked
-VALKEY_URL=redis://127.0.0.1:6379/1 node tests/accounts.mjs
+export VALKEY_URL=redis://127.0.0.1:6379/1
+export FILE_DIR="$(mktemp -d)"
+node tests/accounts.mjs
+node tests/sync.mjs
+node tests/ui.mjs
 ```
 
 ## Zakres migracji
 
-- Do wdrożenia użyj nowej bazy Valkey i katalogu danych. Port nie wykonuje migracji istniejących danych Redis ani list zapisanych w starym kliencie.
-- Klient pobiera dane strumieniowo i składa wynik z obiektów Blob. Przy bardzo dużych plikach obowiązują ograniczenia pamięci i rozmiaru Blob przeglądarki. Nie przeniesiono zapisu przez stary service worker.
-- Historia pozostaje lokalna. API list kont działa, ale interfejs nie synchronizuje ich pomiędzy urządzeniami. Sesje OAuth trwają maksymalnie godzinę. Nie przeniesiono odświeżania sesji, telemetrii, eksperymentów ani wszystkich opcji wyglądu i pełnego formatowania Fluent.
+- Zaszyfrowaną historię zweryfikowano w dwóch profilach Chromium z lokalnym symulatorem FxA, w tym przy jednoczesnych zapisach i niepełnym szyfrogramie. Bez konfiguracji FxA działa tryb anonimowy. Port nie wysyła telemetrii do Sentry.
+- Przeglądarki z obsługą przekazywania strumieni do service workera zapisują odszyfrowane dane i archiwa ZIP na bieżąco. W pozostałych przeglądarkach wynik powstaje jako Blob. Dla plików powyżej 256 MiB klient wyświetla wtedy ostrzeżenie.
+- Nie wykonano migracji istniejącej produkcyjnej bazy. Przed podłączeniem starych danych sprawdź ich kopię i retencję według instrukcji w dokumencie o kontach.
 - Testy obejmują lokalny magazyn, Valkey, Chromium i symulator OAuth. S3, GCS, produkcyjny FxA i pełna zgodność z ffsend wymagają osobnej weryfikacji.
 - Android wymaga adresu zaufanej instancji HTTPS. Dla iOS ustaw ten sam `SendOrigin` w obu plikach Info.plist i skonfiguruj podpis w Xcode. Klienci mobilni ładują moduł WASM z serwera. APK debug zbudowano bez testu na telefonie. Projektu iOS nie skompilowano na Linuksie.

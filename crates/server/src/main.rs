@@ -18,6 +18,9 @@ use std::{collections::HashMap, sync::Arc, time::Duration};
 use tokio::io::AsyncWriteExt;
 use tower_http::services::ServeDir;
 mod accounts;
+mod branding;
+mod download;
+use branding::index;
 mod storage;
 use storage::*;
 
@@ -97,13 +100,7 @@ async fn main() -> anyhow::Result<()> {
             "ARCHIVE_NAME_PREFIX": env("ARCHIVE_NAME_PREFIX","Send-Archive"),
             "ARCHIVE_NAME_TEMPLATE": env("ARCHIVE_NAME_TEMPLATE","{prefix}")
         },
-        "WEB_UI": {
-            "TITLE": env("CUSTOM_TITLE","Send"),
-            "DESCRIPTION": env("CUSTOM_DESCRIPTION",""),
-            "LOCALE": env("CUSTOM_LOCALE",""),
-            "FOOTER_SOURCE_URL": env("SEND_FOOTER_SOURCE_URL","https://github.com/wiktor-jozwiak/send-rust"),
-            "SHOW_DELETE_CONFIRM": env("SHOW_DELETE_CONFIRM","false")=="true"
-        }
+        "WEB_UI": branding::settings()
     });
     let db = redis::Client::open(env("VALKEY_URL", "redis://127.0.0.1:6379/"))?
         .get_connection_manager()
@@ -124,6 +121,8 @@ async fn main() -> anyhow::Result<()> {
     };
     tokio::spawn(cleaner(app.clone()));
     let router = Router::new()
+        .route("/app.webmanifest", get(branding::manifest))
+        .route("/404", get(missing))
         .route("/config", get(accounts::config))
         .route("/__lbheartbeat__", get(|| async { "OK" }))
         .route("/__heartbeat__", get(health))
@@ -145,6 +144,10 @@ async fn main() -> anyhow::Result<()> {
         .route("/download/{id}/", get(page))
         .route("/download/{id}", get(page))
         .route("/", get(index))
+        .route(
+            "/index.html",
+            get(|| async { axum::response::Redirect::temporary("/") }),
+        )
         .route("/login", get(accounts::login))
         .route("/oauth", get(accounts::callback))
         .route("/logout", post(accounts::logout))
@@ -152,7 +155,10 @@ async fn main() -> anyhow::Result<()> {
         .route("/unsupported/{reason}", get(index))
         .nest_service("/locales", ServeDir::new("public/locales"))
         .nest_service("/assets", ServeDir::new("assets"))
-        .fallback_service(ServeDir::new("static"))
+        .fallback_service(
+            ServeDir::new("static")
+                .not_found_service(Router::new().fallback(missing).with_state(app.clone())),
+        )
         .layer(axum::middleware::map_response(headers))
         .with_state(app);
     let listener =
@@ -161,13 +167,10 @@ async fn main() -> anyhow::Result<()> {
     axum::serve(listener, router).await?;
     Ok(())
 }
-async fn index() -> impl IntoResponse {
-    axum::response::Html(include_str!("../../../static/index.html"))
-}
 async fn page(State(mut a): State<App>, Path(id): Path<String>) -> Result<Response> {
     match fetch(&mut a, &id).await {
-        Ok(m) => Ok(challenge(index().await, &m["nonce"])),
-        Err(Code::NOT_FOUND) => Ok((Code::NOT_FOUND, index().await).into_response()),
+        Ok(m) => Ok(challenge(index(State(a)).await, &m["nonce"])),
+        Err(Code::NOT_FOUND) => Ok((Code::NOT_FOUND, index(State(a)).await).into_response()),
         Err(e) => Err(e),
     }
 }
@@ -222,7 +225,7 @@ async fn read(
     let next = random_nonce();
     let (status, left, ttl): (i64, i64, i64) = Script::new(include_str!("read.lua"))
         .key(&id)
-        .key(QUEUE)
+        .key(format!("send:pending:{id}"))
         .arg(nonce)
         .arg(&m["auth"])
         .arg(&next)
@@ -243,7 +246,7 @@ async fn read(
         Response::builder()
             .header(header::CONTENT_TYPE, "application/octet-stream")
             .header(header::CONTENT_LENGTH, obj.meta.size)
-            .body(Body::from_stream(obj.into_stream()))
+            .body(download::body(a.db, id, next.clone(), obj))
             .unwrap()
     } else {
         Json(json!({"metadata":m["metadata"],"ttl":ttl,"finalDownload":left==1})).into_response()
@@ -269,7 +272,7 @@ async fn owner(
                 return Err(Code::NOT_FOUND);
             }
             return Ok(Json(
-                json!({"dlimit":field(&m,"dlimit",1),"dtotal":field(&m,"dl",0),"ttl":ttl}),
+                json!({"dlimit":field(&m,"dlimit",1),"dtotal":field(&m,"dl",0),"ttl":ttl,"hasPassword":m.get("pwd").is_some_and(|x|x=="true")}),
             )
             .into_response());
         }
@@ -302,7 +305,7 @@ async fn owner(
 }
 
 async fn headers(mut r: Response) -> Response {
-    const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; img-src 'self' blob: data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+    const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; img-src 'self' blob: data: https:; worker-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
     for (k, v) in [
         ("cache-control", "private,no-store"),
         ("referrer-policy", "no-referrer"),
@@ -312,4 +315,8 @@ async fn headers(mut r: Response) -> Response {
         r.headers_mut().insert(k, v.parse().unwrap());
     }
     r
+}
+
+async fn missing(state: State<App>) -> impl IntoResponse {
+    (Code::NOT_FOUND, index(state).await)
 }

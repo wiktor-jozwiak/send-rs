@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 const base=process.env.BASE_URL||'http://localhost:1443';
 const browser=await chromium.launch();
-const page=await browser.newPage({acceptDownloads:true});
+const page=await browser.newPage({acceptDownloads:true,serviceWorkers:process.env.NO_STREAMS?"block":"allow"});
 page.setDefaultTimeout(30000);
 page.on('pageerror',console.error);
 page.on('console',m=>{if(m.type()==='error')console.log(m.text())});
@@ -16,7 +16,7 @@ for(const multiple of [false,true]){
  const files=[{name:'hello.bin',mimeType:'application/octet-stream',buffer:data}];
  if(multiple)files.push({name:'one.txt',mimeType:'text/plain',buffer:Buffer.from('test')});
  await page.setInputFiles('#files',files);
- if(multiple)await page.fill('#password','żółty');
+ if(multiple){await page.check('#protect');await page.fill('#password','żółty');}
  await page.click('#go');
  await page.waitForSelector('#link');
  const url=await page.inputValue('#link');
@@ -36,7 +36,8 @@ for(const multiple of [false,true]){
  assert.equal(execFileSync('unzip',['-p',path,'one.txt']).toString(),'test');
  }else assert.deepEqual(await fs.readFile(path),data);
  assert.equal((await page.request.get(url.split('#')[0])).status(),404);
- console.log('PASS',download.suggestedFilename());
+ assert.equal(download.url().includes("/_save/"),!process.env.NO_STREAMS);
+ console.log("PASS",download.suggestedFilename(),process.env.NO_STREAMS?"Blob":"worker");
 }
 await page.goto(base);
 await page.waitForSelector('#upload');

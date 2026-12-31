@@ -1,25 +1,49 @@
 <!doctype html>
-<html lang="pl"><head>
+<html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex,noarchive"><title>Send</title>
-<link rel="icon" href="/assets/icon.svg"><link rel="manifest" href="/app.webmanifest">
+<meta name="robots" content="noindex,noarchive"><title>@TITLE@</title>
+<meta name="description" content="@DESCRIPTION@"><meta property="og:title" content="@TITLE@">
+<meta property="og:description" content="@DESCRIPTION@"><meta property="og:image" content="@facebook@">
+<meta name="twitter:image" content="@twitter@"><meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="@TITLE@"><meta name="twitter:description" content="@DESCRIPTION@">
+<meta name="theme-color" content="#220033">
+<link rel="icon" sizes="16x16" href="@SMALL@"><link rel="icon" id="favicon" sizes="32x32" href="@FAVICON@">
+<link rel="apple-touch-icon" href="@APPLE@"><link rel="mask-icon" href="@PIN@" color="#838383">
+<link rel="manifest" href="/app.webmanifest">
 <link rel="stylesheet" href="/send.css"><script type="module" src="/start.js"></script>
 </head><body>
-<header><a href="/"><img src="/assets/icon.svg" width="38" height="38" alt=""><b id="brand">Send</b></a><a id="login" hidden href="/login"></a><span>End-to-end</span></header>
-<main>
-<section><h1 id="title">Send</h1><p id="description"></p>
+<header><a href="/"><img src="@ICON@" width="38" height="38" alt=""><b id="brand">@TITLE@</b></a>
+<button id="login" hidden></button>
+<details id="account" hidden><summary><img id="avatar" width="36" height="36" alt="" src="/assets/user.svg"><span id="username"></span></summary>
+<div><small id="mail"></small><button id="logout"></button></div></details></header>
+<main id="main">
+<section id="panel">
+<h1 id="title"></h1><p id="description"></p>
 <div id="upload" hidden>
-<label id="drop"><input id="files" type="file" multiple><svg viewBox="0 0 32 32" width="38" height="38" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21V4m-7 7 7-7 7 7M4 20v5q0 3 3 3h18q3 0 3-3v-5"/></svg><strong id="pick"></strong><small id="hint"></small></label>
-<div id="selected"></div>
-<div class="row"><label><span id="expiry"></span><select id="time"></select></label><label><span id="count"></span><select id="limit"></select></label></div>
+<label id="drop"><input id="files" type="file" multiple>
+<svg viewBox="0 0 32 32" width="42" height="42" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21V4m-7 7 7-7 7 7M4 20v5q0 3 3 3h18q3 0 3-3v-5"/></svg>
+<strong id="drag"></strong><small id="hint"></small><span class="btn" id="pick"></span></label>
+<div id="upload-notice" class="notice"></div>
+<button hidden id="login-cta" class="light"></button><div id="selected"></div><strong id="total"></strong>
+<div id="options" hidden><div class="row"><label><span id="expiry"></span><select id="time"></select></label><label><span id="count"></span><select id="limit"></select></label></div></div>
 </div>
 <div id="incoming"></div>
-<label id="security" hidden><span id="passlabel"></span><input id="password" type="password" autocomplete="off" maxlength="256"></label>
-<button id="go" hidden></button><progress hidden id="progress" max="100"></progress><a href="/" id="cancel" hidden></a>
-<p id="status" role="status">…</p>
-<div id="share" hidden><input readonly id="link" aria-label="URL"><div class="row"><button id="copy"></button><button class="light" id="qrbutton">QR</button></div><div id="qr" hidden></div><a id="again" href="/"></a></div>
+<div id="download-notice" class="notice"></div>
+<div id="security" hidden><label id="protect-label" for="protect"><input type="checkbox" id="protect"><span id="passlabel"></span></label>
+<div class="field" id="passfield"><input id="password" type="password" autocomplete="off" maxlength="4096"><a href="#password" id="eye" role="button"><img width="24" height="24" id="eye-icon" src="/assets/eye.svg" alt=""></a></div>
+<small id="passwarn"></small></div>
+<button id="go" hidden></button>
+<progress hidden id="progress" max="100"></progress><p id="progress-text"></p><button class="light" id="cancel" hidden></button>
+<p id="status" role="status">…</p><p id="sync-status" role="status"></p>
+<div id="share" hidden><p id="share-name"></p><input readonly id="link" aria-label="URL"><div class="row"><button id="copy"></button><button class="light" id="qrbutton">QR</button></div><button hidden id="native"></button><a id="again" href="/"></a></div>
+<div id="finish" hidden><img id="result-image" width="132" src="/assets/completed.svg" alt=""><p id="result-text"></p><a id="home" href="/"></a></div>
 </section>
-<aside id="history" hidden><h2 id="recent"></h2><div id="items"></div></aside>
-</main><footer><a href="https://github.com/wiktor-jozwiak/send-rust" id="source">GitHub</a> · Rust + Valkey</footer>
+<aside id="intro" hidden><div class="notice" id="main-notice"></div><h1 id="intro-title"></h1><p id="intro-description"></p></aside>
+<aside id="history" hidden><div class="row"><h2 id="recent"></h2><button class="light" id="sync">↻</button></div><div class="notice" id="list-notice"></div><div id="items"></div></aside>
+<a hidden id="sponsor" href="https://www.thunderbird.net/" target="_blank" rel="noopener noreferrer"><img src="/assets/thunderbird-icon.svg" width="28" alt=""><span id="sponsor-text"></span></a>
+</main>
+<footer><div id="credits"></div><nav id="links"></nav></footer>
+<dialog id="modal"><div id="contents"></div><button id="close" class="light">OK</button></dialog>
+<dialog id="signup"><h2 id="benefits"></h2><ul id="benefit-list"></ul><input id="email" type="email" autocomplete="email"><button id="signin"></button><button id="dismiss" class="light"></button></dialog>
 <noscript>Send requires WebAssembly and JavaScript.</noscript>
 </body></html>
