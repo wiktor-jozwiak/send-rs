@@ -50,7 +50,7 @@ passwordSetError = Nie można ustawić tego hasła
 -firefox = Firefox
 -mozilla = Mozilla
 introTitle = Proste, prywatne udostępnianie plików
-introDescription = { -send-brand } umożliwia udostępnianie plików za pomocą szyfrowania typu „end-to-end” i odnośników, które automatycznie wygasają. Dzięki temu możesz mieć pewność, że to co udostępniasz jest bezpieczne i nie pozostanie w Internecie na zawsze.
+introDescription = { -send-brand } szyfruje pliki na Twoim urządzeniu. Udostępnij link i zdecyduj, kiedy wygaśnie lub ile razy można pobrać pliki.
 notifyUploadEncryptDone = Plik jest zaszyfrowany i gotowy do wysłania
 # downloadCount is from the downloadCount string and timespan is a timespanMinutes string. ex. 'Expires after 2 downloads or 25 minutes'
 archiveExpiryInfo = Wygasa po { $downloadCount } lub { $timespan }
@@ -117,13 +117,13 @@ legalTitle = Zasady ochrony prywatności serwisu { -send-short-brand }
 legalDateStamp = Wersja 1.0 z 12 marca 2019 r.
 # A short representation of a countdown timer containing the number of days, hours, and minutes remaining as digits, example "2d 11h 56m"
 expiresDaysHoursMinutes = { $days } d. { $hours } godz. { $minutes } min
-addFilesButton = Wybierz pliki do wysłania
+addFilesButton = Wybierz pliki
 uploadButton = Wyślij
 # the first part of the string 'Drag and drop files or click to send up to 1GB'
 dragAndDropFiles = Przeciągnij pliki
 # the second part of the string 'Drag and drop files or click to send up to 1GB'
 # $size is the size of the file, displayed using the fileSize message as format (e.g. "2.5MB")
-orClickWithSize = lub kliknij, aby wysłać do { $size }
+orClickWithSize = Łącznie do { $size }
 addPassword = Chroń hasłem
 emailPlaceholder = Wpisz adres e-mail
 # $size is the size of the file, displayed using the fileSize message as format (e.g. "2.5MB")

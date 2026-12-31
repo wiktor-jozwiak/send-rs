@@ -3,12 +3,14 @@ WORKDIR /src
 RUN rustup target add wasm32-unknown-unknown && cargo install wasm-bindgen-cli --version 0.2.131 --locked
 COPY Cargo.toml Cargo.lock build-web.sh ./
 COPY crates crates
-COPY static static
-RUN ./build-web.sh && cargo build --locked --release -p send-server
+RUN ./build-web.sh
+COPY static/index.html static/index.html
+RUN cargo build --locked --release -p send-server
 
 FROM debian:13
 WORKDIR /app
 COPY --from=build /src/target/release/send-server /usr/local/bin/send-server
+COPY static static
 COPY --from=build /src/static static
 COPY public/locales public/locales
 COPY assets assets

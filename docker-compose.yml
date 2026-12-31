@@ -3,12 +3,12 @@ services:
     build: .
     restart: unless-stopped
     ports:
-      - "127.0.0.1:${PORT:-1443}:1443"
+      - "127.0.0.1:${PORT:-1444}:1443"
     depends_on:
       valkey:
         condition: service_healthy
     environment:
-      BASE_URL: ${BASE_URL:-http://localhost:${PORT:-1443}}
+      BASE_URL: ${BASE_URL:-http://localhost:${PORT:-1444}}
       VALKEY_URL: redis://valkey:6379/
       FILE_DIR: /app/data
       CUSTOM_LOCALE: ${CUSTOM_LOCALE:-}

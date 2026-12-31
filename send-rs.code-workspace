@@ -1,5 +1,5 @@
 {
-  "folders": [{"name": "Send · Rust + Valkey", "path": "."}],
+  "folders": [{"name": "Send RS · Rust + Valkey", "path": "."}],
   "settings": {
     "rust-analyzer.cargo.allTargets": true,
     "files.exclude": {"**/target": true, "**/node_modules": true, "**/.gradle": true}

@@ -4,7 +4,7 @@ pub fn settings() -> Value {
         "TITLE":env("CUSTOM_TITLE","Send"),"DESCRIPTION":env("CUSTOM_DESCRIPTION",""),
         "LOCALE":env("CUSTOM_LOCALE",""),"FOOTER_CLI_URL":env("SEND_FOOTER_CLI_URL","https://github.com/timvisee/ffsend"),
         "FOOTER_SOURCE_URL":env("SEND_FOOTER_SOURCE_URL","https://github.com/wiktor-jozwiak/send-rust"),
-        "COLORS":{"PRIMARY":env("UI_COLOR_PRIMARY","#0a84ff"),"ACCENT":env("UI_COLOR_ACCENT","#003eaa")},
+        "COLORS":{"PRIMARY":env("UI_COLOR_PRIMARY","var(--action)"),"ACCENT":env("UI_COLOR_ACCENT","var(--hover)")},
         "CUSTOM_ASSETS":{"custom_css":env("UI_CUSTOM_CSS","")}
     });
     for name in [
@@ -110,7 +110,7 @@ pub async fn manifest(State(a): State<App>, h: HeaderMap) -> impl IntoResponse {
         [(header::CONTENT_TYPE, "application/manifest+json")],
         Json(json!({
             "name":ui["TITLE"],"short_name":ui["TITLE"],"lang":lang,"start_url":"/","display":"standalone",
-            "orientation":"portrait","theme_color":"#220033","background_color":"white",
+            "orientation":"portrait","theme_color":"#101012","background_color":"white",
             "icons":[
                 {"src":asset(ui,"android_chrome_192px","/assets/android-chrome-192x192.png"),"type":"image/png","sizes":"192x192"},
                 {"src":asset(ui,"android_chrome_512px","/assets/android-chrome-512x512.png"),"type":"image/png","sizes":"512x512"}

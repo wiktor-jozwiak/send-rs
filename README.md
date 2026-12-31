@@ -1,17 +1,19 @@
-# Send w Rust i Valkey
+# Send RS · Rust + Valkey
 
 Send tworzy wygasające linki do zaszyfrowanych plików. Ten port bazuje na społecznościowej wersji Firefox Send z repozytorium [wiktor-jozwiak/send-rust](https://github.com/wiktor-jozwiak/send-rust) z rewizji `8bd4ccb0`. Autorzy oryginału są wymienieni w [CONTRIBUTORS](CONTRIBUTORS). Obowiązuje licencja [MPL 2.0](LICENSE).
 
+Repozytorium `send-rs` ma własną gałąź `main`. Zachowuje historię zmian i licencję oryginału. Po publikacji ustaw `SEND_FOOTER_SOURCE_URL` na adres nowego repozytorium. Do tego czasu odsyłacz w stopce prowadzi do projektu bazowego.
+
 ## Start lokalny
 
-Otwórz `send-rust.code-workspace` lub uruchom polecenia z katalogu projektu.
+Otwórz `send-rs.code-workspace` lub uruchom polecenia z katalogu projektu.
 
 ```sh
 docker compose up -d --build
-curl -f http://localhost:1443/__heartbeat__
+curl -f http://localhost:1444/__heartbeat__
 ```
 
-Otwórz **[http://localhost:1443](http://localhost:1443)**. Wybierz plik lub przeciągnij kilka plików do okna. Po wysłaniu skopiuj cały adres wraz z fragmentem po znaku `#`. Odbiorca potrzebuje go do odszyfrowania danych. Domyślnie link pozwala na jedno pobranie i działa przez 24 godziny. Po ustawieniu hasła przekaż je osobnym kanałem.
+Otwórz **[http://localhost:1444](http://localhost:1444)**. Wybierz plik lub przeciągnij kilka plików do okna. Po wysłaniu skopiuj cały adres wraz z fragmentem po znaku `#`. Odbiorca potrzebuje go do odszyfrowania danych. Domyślnie link pozwala na jedno pobranie i działa przez 24 godziny. Po ustawieniu hasła przekaż je osobnym kanałem.
 
 Polecenie `docker compose stop` zatrzymuje usługi. Polecenie `docker compose start` je wznawia. Wolumeny `files` i `state` przechowują odpowiednio zaszyfrowane pliki oraz stan Valkey z AOF. Sam serwer WWW nasłuchuje na interfejsie lokalnym. Valkey pozostaje w sieci Compose.
 
@@ -70,6 +72,9 @@ Uruchamiaj serwer z katalogu głównego projektu. Po zmianie kodu klienta ponown
 
 ## Testy
 
+[Wyniki pomiarów i procedura testowa](docs/performance.md) obejmują API, gotowość klienta i przesyłanie plików w Chromium.
+
+
 ```sh
 cargo test --locked --workspace
 cargo fmt --check
@@ -82,6 +87,7 @@ Testy integracyjne wymagają działającej instancji z domyślnymi limitami i No
 ```sh
 npm ci --prefix tests
 (cd tests && npx playwright install chromium)
+export BASE_URL=http://localhost:1444  # Docker Compose, dla serwera natywnego użyj portu 1443
 BROWSER=1 node tests/api.mjs
 node tests/browser.mjs
 NO_STREAMS=1 node tests/browser.mjs
