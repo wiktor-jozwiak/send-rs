@@ -1,77 +1,58 @@
-//
-//  ActionViewController.swift
-//  send-ios-action-extension
-//
-//  Created by Donovan Preston on 7/26/18.
-//
-
 import UIKit
 import WebKit
-import MobileCoreServices
+import UniformTypeIdentifiers
 
-var typesToLoad = [("com.adobe.pdf", "application/pdf"), ("public.png", "image/png"),
-                   ("public.jpeg", "image/jpeg"), ("public.jpeg-2000", "image/jp2"),
-                   ("com.compuserve.gif", "image/gif"), ("com.microsoft.bmp", "image/bmp"),
-                   ("public.plain-text", "text/plain")]
-
-class ActionViewController: UIViewController, WKScriptMessageHandler {
-
+class ActionViewController: UIViewController, WKNavigationDelegate {
     @IBOutlet var webView: WKWebView!
-    var typeToSend: String?
-    var dataToSend: Data?
+    private var origin: URL?
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        self.webView.frame = self.view.bounds
-        self.webView?.configuration.userContentController.add(self, name: "loaded")
-        self.webView?.configuration.userContentController.add(self, name: "copy")
-
-        if let url = Bundle.main.url(
-            forResource: "index",
-            withExtension: "html",
-            subdirectory: "assets") {
-            self.webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+        guard let value = Bundle.main.object(forInfoDictionaryKey: "SendOrigin") as? String,
+              let url = URL(string: value), url.scheme == "https",
+              url.host != "send.example.org" else {
+            webView.loadHTMLString("Set SendOrigin in Info.plist", baseURL: nil)
+            return
         }
-        // Get the item[s] we're handling from the extension context.
-        
-        for item in self.extensionContext!.inputItems as! [NSExtensionItem] {
-            for provider in item.attachments! as! [NSItemProvider] {
-                for (type, mimeType) in typesToLoad {
-                    if provider.hasItemConformingToTypeIdentifier(type) {
-                        provider.loadDataRepresentation(forTypeIdentifier: type, completionHandler: { (data, error) in
-                            OperationQueue.main.addOperation {
-                                self.typeToSend = mimeType
-                                self.dataToSend = data
-                            }
-                        })
-                        return
-                    }
-                }
+        origin = url
+        webView.navigationDelegate = self
+        webView.load(URLRequest(url: url))
+    }
+
+    func webView(_ view: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let url = action.request.url, url.scheme == "https", url.host == origin?.host,
+              url.port == origin?.port else { decisionHandler(.cancel); return }
+        decisionHandler(.allow)
+    }
+
+    func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
+        guard let item = extensionContext?.inputItems.first as? NSExtensionItem,
+              let provider = item.attachments?.first,
+              let identifier = provider.registeredTypeIdentifiers.first,
+              let type = UTType(identifier) else { return }
+        let name = provider.suggestedName ?? ("shared." + (type.preferredFilenameExtension ?? "bin"))
+        provider.loadDataRepresentation(forTypeIdentifier: identifier) { [weak self] data, _ in
+            guard let data = data else { return }
+            DispatchQueue.main.async {
+                guard let self = self, let origin = self.origin else { return }
+                view.callAsyncJavaScript("""
+                  if (location.origin !== expected) return;
+                  const input = document.getElementById('files');
+                  const parts = new DataTransfer();
+                  const bytes = Uint8Array.from(atob(payload), c => c.charCodeAt(0));
+                  parts.items.add(new File([bytes], name, {type: mime}));
+                  input.files = parts.files;
+                  input.dispatchEvent(new Event('change'));
+                  """, arguments: ["expected": origin.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/")),
+                                    "name": name, "payload": data.base64EncodedString(),
+                                    "mime": type.preferredMIMEType ?? "application/octet-stream"],
+                  in: nil, in: .page, completionHandler: nil)
             }
         }
     }
 
-    public func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        print("Message received: \(message.name) with body: \(message.body)")
-        if (message.name == "loaded") {
-                let stringToSend = "window.sendBase64EncodedFromSwift('data:\(self.typeToSend ?? "application/octet-stream");base64,\(self.dataToSend?.base64EncodedString() ?? "")')";
-                self.webView.evaluateJavaScript(stringToSend) { (object: Any?, error: Error?) -> Void in
-                    print("completed")
-                }
-        } else if (message.name == "copy") {
-            UIPasteboard.general.string = "\(message.body)"
-        }
-    }
-
-    override func didReceiveMemoryWarning() {
-        super.didReceiveMemoryWarning()
-        // Dispose of any resources that can be recreated.
-    }
-
     @IBAction func done() {
-        // Return any edited content to the host app.
-        // This template doesn't do anything, so we just echo the passed in items.
-        self.extensionContext!.completeRequest(returningItems: self.extensionContext!.inputItems, completionHandler: nil)
+        extensionContext?.completeRequest(returningItems: [], completionHandler: nil)
     }
-
 }

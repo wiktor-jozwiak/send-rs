@@ -1,226 +1,91 @@
 package org.mozilla.firefoxsend
 
-import android.annotation.SuppressLint
-import android.content.ComponentName
+import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
-import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
-import android.support.v7.app.AppCompatActivity
-import android.util.Base64
-import android.util.Log
-import android.view.View
 import android.webkit.*
-import im.delight.android.webview.AdvancedWebView
-import kotlinx.android.synthetic.main.activity_main.*
-import mozilla.components.service.fxa.Config
-import mozilla.components.service.fxa.FirefoxAccount
-import mozilla.components.service.fxa.FxaResult
+import android.widget.EditText
 import org.json.JSONObject
 
-internal class LoggingWebChromeClient : WebChromeClient() {
-    override fun onConsoleMessage(cm: ConsoleMessage): Boolean {
-        Log.d(TAG, String.format("%s @ %d: %s",
-                cm.message(), cm.lineNumber(), cm.sourceId()))
-        return true
-    }
+/** The Rust/WASM application runs on the user's own HTTPS origin. */
+class MainActivity : Activity() {
+    private lateinit var web: WebView
+    private var chooser: ValueCallback<Array<Uri>>? = null
+    private val prefs by lazy { getSharedPreferences("send", MODE_PRIVATE) }
+    private var origin = ""
 
-    companion object {
-        private const val TAG = "CONTENT"
-    }
-}
-
-class WebAppInterface(private val mContext: MainActivity) {
-    @JavascriptInterface
-    fun beginOAuthFlow() {
-        mContext.beginOAuthFlow()
-    }
-
-    @JavascriptInterface
-    fun shareUrl(url: String) {
-        mContext.shareUrl(url)
-    }
-}
-
-class MainActivity : AppCompatActivity(), AdvancedWebView.Listener {
-
-    private var mToShare: String? = null
-    private var mToCall: String? = null
-    private var mAccount: FirefoxAccount? = null
-
-    @SuppressLint("SetJavaScriptEnabled")
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
         setContentView(R.layout.activity_main)
-
-        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
-        webView.apply {
-            setListener(this@MainActivity, this@MainActivity)
-            addJavascriptInterface(WebAppInterface(this@MainActivity), JS_INTERFACE_NAME)
-            setLayerType(View.LAYER_TYPE_HARDWARE, null)
-            webChromeClient = LoggingWebChromeClient()
-
-            settings.apply {
-                userAgentString = "Send Android"
-                allowUniversalAccessFromFileURLs = true
-                javaScriptEnabled = true
+        web = findViewById(R.id.webView)
+        web.setOnApplyWindowInsetsListener { view, insets ->
+            view.setPadding(0, insets.systemWindowInsetTop, 0, insets.systemWindowInsetBottom)
+            insets
+        }
+        web.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            allowFileAccess = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        }
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
+                !request.url.toString().startsWith("$origin/")
+            override fun onPageFinished(view: WebView, url: String) {
+                if (url != "$origin/" || intent.action != Intent.ACTION_SEND) return
+                val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
+                intent.removeExtra(Intent.EXTRA_TEXT)
+                view.evaluateJavascript("""
+                    const data = new DataTransfer();
+                    data.items.add(new File([${JSONObject.quote(text)}], "shared.txt", {type:"text/plain"}));
+                    const input = document.getElementById("files");
+                    input.files = data.files;
+                    input.dispatchEvent(new Event("change"));
+                """.trimIndent(), null)
             }
         }
-
-        val type = intent.type
-        if (Intent.ACTION_SEND == intent.action && type != null) {
-            if (type == "text/plain") {
-                val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
-                // Log.d(TAG_INTENT, "text/plain $sharedText")
-                mToShare = "data:text/plain;base64," + Base64.encodeToString(sharedText.toByteArray(), 16).trim()
-            } else if (type.startsWith("image/")) {
-                val imageUri = intent.getParcelableExtra(Intent.EXTRA_STREAM) as Uri
-                // Log.d(TAG_INTENT, "image/ $imageUri")
-                mToShare = "data:text/plain;base64," + Base64.encodeToString(imageUri.path.toByteArray(), 16).trim()
-            }
-        }
-        webView.loadUrl("file:///android_asset/android.html")
-    }
-
-    fun beginOAuthFlow() {
-        Config.release().then { value ->
-            mAccount = FirefoxAccount(value, "20f7931c9054d833", "https://send.firefox.com/fxa/android-redirect.html")
-            mAccount?.beginOAuthFlow(arrayOf("profile", "https://identity.mozilla.com/apps/send"), true)
-                    ?.then { url ->
-                        // Log.d(TAG_CONFIG, "GOT A URL $url")
-                        this@MainActivity.runOnUiThread {
-                            webView.loadUrl(url)
-                        }
-                        FxaResult.fromValue(Unit)
-                    }
-            // Log.d(TAG_CONFIG, "CREATED FIREFOXACCOUNT")
-            FxaResult.fromValue(Unit)
-        }
-    }
-
-    fun shareUrl(url: String) {
-        val shareIntent = Intent().apply {
-            action = Intent.ACTION_SEND
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, url)
-        }
-
-        val components = arrayOf(ComponentName(applicationContext, MainActivity::class.java))
-        val chooser = Intent.createChooser(shareIntent, "")
-                .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, components)
-
-        startActivity(chooser)
-    }
-
-    override fun onResume() {
-        super.onResume()
-        webView.onResume()
-    }
-
-    override fun onPause() {
-        webView.onPause()
-        super.onPause()
-    }
-
-    override fun onDestroy() {
-        webView.onDestroy()
-        super.onDestroy()
-    }
-
-    override fun onActivityResult(requestCode: Int, resultCode: Int, intent: Intent?) {
-        super.onActivityResult(requestCode, resultCode, intent)
-        webView.onActivityResult(requestCode, resultCode, intent)
-    }
-
-    override fun onBackPressed() {
-        if (!webView.onBackPressed()) {
-            return
-        }
-        super.onBackPressed()
-    }
-
-    override fun onPageStarted(url: String, favicon: Bitmap?) {
-        if (url.startsWith("https://send.firefox.com/fxa/android-redirect.html")) {
-            // We load this here so the user doesn't see the android-redirect.html page
-            webView.loadUrl("file:///android_asset/android.html")
-
-            val uri = Uri.parse(url)
-            uri.getQueryParameter("code")?.let { code ->
-                uri.getQueryParameter("state")?.let { state ->
-                    mAccount?.completeOAuthFlow(code, state)?.whenComplete { info ->
-                        mAccount?.getProfile(false)?.then { profile ->
-                            val profileJsonPayload = JSONObject()
-                                    .put("accessToken", info.accessToken)
-                                    .put("keys", info.keys)
-                                    .put("avatar", profile.avatar)
-                                    .put("displayName", profile.displayName)
-                                    .put("email", profile.email)
-                                    .put("uid", profile.uid).toString()
-                            mToCall = "finishLogin($profileJsonPayload)"
-                            this@MainActivity.runOnUiThread {
-                                // Clear the history so that the user can't use the back button to see broken pages
-                                // that were inserted into the history by the login process.
-                                webView.clearHistory()
-
-                                // We also reload this here because we need to make sure onPageFinished runs after mToCall has been set.
-                                // We can't guarantee that onPageFinished wasn't already called at this point.
-                                webView.loadUrl("file:///android_asset/android.html")
-                            }
-                            FxaResult.fromValue(Unit)
-                        }
-                    }
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                if (view.url != "$origin/") return false
+                val uri = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+                if (intent.action == Intent.ACTION_SEND && uri?.scheme == "content") {
+                    intent.removeExtra(Intent.EXTRA_STREAM)
+                    callback.onReceiveValue(arrayOf(uri))
+                } else {
+                    chooser?.onReceiveValue(null)
+                    chooser = callback
+                    startActivityForResult(params.createIntent(), 1)
                 }
+                return true
             }
         }
-        if (!url.startsWith("file:///android_asset/") && !url.startsWith("https://accounts.firefox.com/")) {
-            // Don't allow loading anything other than the app in our webview
-            // It should be possible to do this with shouldOverrideUrlLoading
-            // but it didn't seem to be working, so this works as a hack.
-            webView.loadUrl("file:///android_asset/android.html")
-            Log.d(TAG_MAIN, "BAD URL " + url)
-        } else {
-            // Log.d(TAG_MAIN, "onPageStarted " + url)
-        }
+        origin = prefs.getString("origin", "") ?: ""
+        if (origin.isEmpty()) chooseServer() else web.loadUrl("$origin/")
     }
 
-    override fun onPageFinished(url: String) {
-        // Log.d(TAG_MAIN, "onPageFinished")
-        if (mToShare != null) {
-            // Log.d(TAG_INTENT, mToShare)
-
-            webView.postWebMessage(WebMessage(mToShare), Uri.EMPTY)
-            mToShare = null
-        }
-        if (mToCall != null) {
-            this@MainActivity.runOnUiThread {
-                webView.evaluateJavascript(mToCall) {
-                    mToCall = null
+    private fun chooseServer() {
+        val input = EditText(this).apply { hint = "https://send.example.org" }
+        AlertDialog.Builder(this).setTitle("Send • HTTPS").setView(input)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val uri = Uri.parse(input.text.toString().trim().trimEnd('/'))
+                if (uri.scheme != "https" || uri.host.isNullOrBlank() || uri.userInfo != null ||
+                    !uri.path.isNullOrEmpty() || uri.query != null || uri.fragment != null) {
+                    chooseServer()
+                } else {
+                    origin = uri.toString()
+                    prefs.edit().putString("origin", origin).apply()
+                    web.loadUrl("$origin/")
                 }
-            }
+            }.setOnCancelListener { finish() }.show()
+    }
+
+    override fun onActivityResult(request: Int, result: Int, data: Intent?) {
+        super.onActivityResult(request, result, data)
+        if (request == 1) {
+            chooser?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data))
+            chooser = null
         }
-    }
-
-    override fun onPageError(errorCode: Int, description: String, failingUrl: String) {
-        Log.d(TAG_MAIN, "onPageError($errorCode, $description, $failingUrl)")
-    }
-
-    override fun onDownloadRequested(url: String,
-                                     suggestedFilename: String,
-                                     mimeType: String,
-                                     contentLength: Long,
-                                     contentDisposition: String,
-                                     userAgent: String) {
-        // Log.d(TAG_MAIN, "onDownloadRequested")
-    }
-
-    override fun onExternalPageRequest(url: String) {
-        // Log.d(TAG_MAIN, "onExternalPageRequest($url)")
-    }
-
-    companion object {
-        private const val TAG_MAIN = "MAIN"
-        private const val TAG_INTENT = "INTENT"
-        private const val TAG_CONFIG = "CONFIG"
-        private const val JS_INTERFACE_NAME = "Android"
     }
 }

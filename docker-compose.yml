@@ -1,22 +1,33 @@
-version: "3"
 services:
-  web:
+  send:
     build: .
-    links:
-      - redis
+    restart: unless-stopped
     ports:
-      - "1443:1443"
+      - "127.0.0.1:${PORT:-1443}:1443"
+    depends_on:
+      valkey:
+        condition: service_healthy
     environment:
-      - REDIS_HOST=redis
-      # Archive name for multi-file uploads, see docs/docker.md
-      # - ARCHIVE_NAME_PREFIX=Send-Archive
-      # - ARCHIVE_NAME_TEMPLATE={prefix}_{datetime}
-  redis:
-    image: redis:alpine
-  selenium-firefox:
-    image: b4handjr/selenium-firefox
-    ports:
-      - "${VNC_PORT:-5900}:5900"
-    shm_size: 2g
+      BASE_URL: ${BASE_URL:-http://localhost:${PORT:-1443}}
+      VALKEY_URL: redis://valkey:6379/
+      FILE_DIR: /app/data
+      CUSTOM_LOCALE: ${CUSTOM_LOCALE:-}
+      MAX_FILE_SIZE: ${MAX_FILE_SIZE:-2684354560}
+      MAX_DOWNLOADS: ${MAX_DOWNLOADS:-100}
+      MAX_EXPIRE_SECONDS: ${MAX_EXPIRE_SECONDS:-604800}
     volumes:
-      - .:/code
+      - files:/app/data
+  valkey:
+    image: valkey/valkey:8-alpine
+    restart: unless-stopped
+    command: ["valkey-server","--appendonly","yes","--maxmemory-policy","noeviction"]
+    volumes:
+      - state:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 3s
+      timeout: 2s
+      retries: 10
+volumes:
+  files:
+  state:

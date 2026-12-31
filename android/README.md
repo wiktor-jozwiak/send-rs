@@ -1,9 +1,5 @@
-Readme
-=====
+# Send na Androidzie
 
-The Send Android app allows you to choose any file from your android device, encrypt it with a password, and get a URL which will allow secure download of the file. By default, this URL will expire after one download or 24 hours.
+Aplikacja otwiera klienta Rust/WASM w systemowym WebView. Przy pierwszym uruchomieniu podaj adres własnej zaufanej instancji HTTPS bez ścieżki. Zmiana adresu wymaga wyczyszczenia danych aplikacji. Wysyłając plik z systemowego menu udostępniania, dotknij przycisku wyboru plików w Send, aby go wczytać.
 
-Building the Send Android app.
-=====
-
-First, install Android Studio. Open the `android` directory in Android Studio, plug in your android phone, and press the run button.
+Budowa wymaga JDK 17 i Android SDK 36. Ustaw ANDROID_HOME i wykonaj w tym katalogu `./gradlew :app:assembleDebug`. APK znajdziesz w `app/build/outputs/apk/debug/`.

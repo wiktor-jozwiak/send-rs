@@ -1,172 +1,94 @@
-# [![Send](./assets/icon-64x64.png)](https://gitlab.com/timvisee/send/) Send
+# Send w Rust i Valkey
 
-[![Build status on GitLab CI][gitlab-ci-master-badge]][gitlab-ci-link]
-[![Latest release][release-badge]][release-link]
-[![Docker image][docker-image-badge]][docker-image-link]
-[![Project license][repo-license-badge]](LICENSE)
+Send tworzy wygasające linki do zaszyfrowanych plików. Ten port bazuje na społecznościowej wersji Firefox Send z repozytorium [wiktor-jozwiak/send-rust](https://github.com/wiktor-jozwiak/send-rust) z rewizji `8bd4ccb0`. Autorzy oryginału są wymienieni w [CONTRIBUTORS](CONTRIBUTORS). Obowiązuje licencja [MPL 2.0](LICENSE).
 
-[docker-image-badge]: https://img.shields.io/badge/docker-latest-blue.svg
-[docker-image-link]: https://gitlab.com/timvisee/send/container_registry/eyJuYW1lIjoidGltdmlzZWUvc2VuZCIsInRhZ3NfcGF0aCI6Ii90aW12aXNlZS9zZW5kL3JlZ2lzdHJ5L3JlcG9zaXRvcnkvMTQxODUwNC90YWdzP2Zvcm1hdD1qc29uIiwiaWQiOjE0MTg1MDQsImNsZWFudXBfcG9saWN5X3N0YXJ0ZWRfYXQiOm51bGx9
-[gitlab-ci-link]: https://gitlab.com/timvisee/send/pipelines
-[gitlab-ci-master-badge]: https://gitlab.com/timvisee/send/badges/master/pipeline.svg
-[release-badge]: https://img.shields.io/github/v/tag/timvisee/send
-[release-link]: https://gitlab.com/timvisee/send/-/tags
-[repo-license-badge]: https://img.shields.io/github/license/timvisee/send.svg
+## Start lokalny
 
-A fork of Mozilla's [Firefox Send][mozilla-send].
-Mozilla discontinued Send, this fork is a community effort to keep the project
-up-to-date and alive.
-
-- Forked [at][fork-commit] Mozilla's last publicly hosted version
-- _Mozilla_ & _Firefox_ branding [is][remove-branding-pr] removed so you can legally self-host
-- Kept compatible with [`ffsend`][ffsend] (CLI for Send)
-- Dependencies have been updated
-- Mozilla's [changes][mozilla-patches] since the fork have been selectively [merged][mozilla-patches-pr]
-- Mozilla's experimental report feature, download tokens, trust warnings and FxA changes are not included
-
-Find an up-to-date Docker image here: [docs/docker.md](docs/docker.md)
-
-The original project by Mozilla can be found [here][mozilla-send].
-The [`mozilla-master`][branch-mozilla-master] branch holds the `master` branch
-as left by Mozilla.
-The [`send-v3`][branch-send-v3] branch holds the commit tree of Mozilla's last
-publicly hosted version, which this fork is based on.
-The [`send-v4`][branch-send-v4] branch holds the commit tree of Mozilla's last
-experimental version which was still a work in progress (featuring file
-reporting, download tokens, trust warnings and FxA changes), this has
-selectively been merged into this fork.
-Please consider to [donate][donate] to allow me to keep working on this.
-
-Thanks [Mozilla][mozilla] for building this amazing tool!
-
-[branch-mozilla-master]: https://gitlab.com/timvisee/send/-/tree/mozilla-master
-[branch-send-v3]: https://gitlab.com/timvisee/send/-/tree/send-v3
-[branch-send-v4]: https://gitlab.com/timvisee/send/-/tree/send-v4
-[donate]: https://timvisee.com/donate
-[ffsend]: https://github.com/timvisee/ffsend
-[fork-commit]: https://gitlab.com/timvisee/send/-/commit/3e9be676413a6e1baaf6a354c180e91899d10bec
-[mozilla-patches-pr]: https://gitlab.com/timvisee/send/-/merge_requests/3
-[mozilla-patches]: https://gitlab.com/timvisee/send/-/compare/3e9be676413a6e1baaf6a354c180e91899d10bec...mozilla-master
-[mozilla-send]: https://github.com/mozilla/send
-[mozilla]: https://mozilla.org/
-[remove-branding-pr]: https://gitlab.com/timvisee/send/-/merge_requests/2
-
----
-
-**Docs:** [FAQ](docs/faq.md), [Encryption](docs/encryption.md), [Build](docs/build.md), [Docker](docs/docker.md), [More](docs/)
-
----
-
-## Table of Contents
-
-* [What it does](#what-it-does)
-* [Requirements](#requirements)
-* [Development](#development)
-* [Commands](#commands)
-* [Configuration](#configuration)
-* [Localization](#localization)
-* [Contributing](#contributing)
-* [Instances](#instances)
-* [Deployment](#deployment)
-* [Clients](#clients)
-* [License](#license)
-
----
-
-## What it does
-
-A file sharing experiment which allows you to send encrypted files to other users.
-
----
-
-## Requirements
-
-- [Node.js 16.x](https://nodejs.org/)
-- [Redis server](https://redis.io/) (optional for development)
-- [AWS S3](https://aws.amazon.com/s3/) or compatible service (optional)
-
----
-
-## Development
-
-To start an ephemeral development server, run:
+Otwórz `send-rust.code-workspace` lub uruchom polecenia z katalogu projektu.
 
 ```sh
-npm install
-npm start
+docker compose up -d --build
+curl -f http://localhost:1443/__heartbeat__
 ```
 
-Then, browse to http://localhost:8080
+Otwórz **[http://localhost:1443](http://localhost:1443)**. Wybierz plik lub przeciągnij kilka plików do okna. Po wysłaniu skopiuj cały adres wraz z fragmentem po znaku `#`. Odbiorca potrzebuje go do odszyfrowania danych. Domyślnie link pozwala na jedno pobranie i działa przez 24 godziny. Po ustawieniu hasła przekaż je osobnym kanałem.
 
----
+Polecenie `docker compose stop` zatrzymuje usługi. Polecenie `docker compose start` je wznawia. Wolumeny `files` i `state` przechowują odpowiednio zaszyfrowane pliki oraz stan Valkey z AOF. Sam serwer WWW nasłuchuje na interfejsie lokalnym. Valkey pozostaje w sieci Compose.
 
-## Commands
+## Kod
 
-| Command          | Description |
-|------------------|-------------|
-| `npm run format` | Formats the frontend and server code using **prettier**.
-| `npm run lint`   | Lints the CSS and JavaScript code.
-| `npm test`       | Runs the suite of mocha tests.
-| `npm start`      | Runs the server in development configuration.
-| `npm run build`  | Builds the production assets.
-| `npm run prod`   | Runs the server in production configuration.
+| Katalog | Odpowiedzialność |
+| --- | --- |
+| [crates/server](crates/server/src/main.rs) | Axum i Tokio, HTTP, WebSocket, konta, magazyn obiektów, wygasanie |
+| [crates/protocol](crates/protocol/src/lib.rs) | Format rekordów Send v3, AES-128-GCM, HKDF, PBKDF2 i HMAC-SHA-256 |
+| [crates/web](crates/web/src/lib.rs) | Rust kompilowany do WebAssembly, szyfrowanie w przeglądarce, ZIP, hasła, kod QR i lokalna historia |
+| [static](static) | HTML, CSS i uruchomienie modułu WASM |
+| [android](android/README.md), [ios](ios) | Natywne widoki Kotlin i Swift używające tego samego klienta WWW |
 
----
+Klucz pliku powstaje w przeglądarce. Serwer odbiera szyfrogram, zaszyfrowane metadane i klucz uwierzytelniający. Zobacz [opis protokołu](docs/encryption.md). Historia w przeglądarce zawiera pełne linki i tokeny właściciela. Używaj zaufanego profilu przeglądarki.
 
-## Configuration
+Valkey obsługuje TTL metadanych, liczniki, kolejkę sprzątania i sesje. Skrypt Lua atomowo sprawdza aktualność podpisanego wyzwania i rozlicza pobranie. **Rozpoczęte pobranie zużywa limit także po zerwaniu połączenia.** Ostatnie pobranie lub usunięcie linku blokuje kolejne żądania od razu. Serwer sprawdza kolejkę fizycznego usuwania co 5 sekund. Zachowuj kopie obu wolumenów razem.
 
-The server is configured with environment variables. See [server/config.js](server/config.js) for all options and [docs/docker.md](docs/docker.md) for examples.
+## Konfiguracja
 
----
+Dla własnej domeny ustaw `BASE_URL=https://send.example.org` i skonfiguruj reverse proxy z TLS i obsługą WebSocket pod `/api/ws`. Adres ma zawierać tylko protokół, host i ewentualny port. Serwer porównuje z nim nagłówek Origin. Poza localhost klient wymaga HTTPS.
 
-## Localization
+Compose przekazuje zmienne wymienione w [docker-compose.yml](docker-compose.yml). Pozostałe dodaj do `services.send.environment` lub ustaw bezpośrednio w środowisku procesu Rust.
 
-See: [docs/localization.md](docs/localization.md)
+| Zmienne | Działanie |
+| --- | --- |
+| `VALKEY_URL` | Adres w formacie `redis://host:6379/0` lub `rediss://…` dla TLS. Nazwę schematu narzuca klient protokołu RESP. |
+| `FILE_DIR` | Katalog danych, domyślnie `data` |
+| `S3_BUCKET`, `S3_ENDPOINT`, `S3_USE_PATH_STYLE_ENDPOINT`, `GCS_BUCKET` | Alternatywny magazyn przez object_store. Ustaw poświadczenia dostawcy i wybierz jeden magazyn. |
+| `MAX_FILE_SIZE`, `MAX_FILES_PER_ARCHIVE`, `MAX_ARCHIVES_PER_USER` | Domyślnie 2684354560 bajtów, 64 pliki oraz 16 wpisów historii |
+| `MAX_DOWNLOADS`, `DEFAULT_DOWNLOADS`, `DOWNLOAD_COUNTS` | Maksimum, wartość początkowa i lista opcji oddzielonych przecinkiem |
+| `MAX_EXPIRE_SECONDS`, `DEFAULT_EXPIRE_SECONDS`, `EXPIRE_TIMES_SECONDS` | Analogicznie dla czasu ważności w sekundach |
+| `ARCHIVE_NAME_PREFIX`, `ARCHIVE_NAME_TEMPLATE` | Nazwa ZIP, np. `{prefix}-{datetime}-{filename}` |
+| `CUSTOM_LOCALE`, `CUSTOM_TITLE`, `CUSTOM_DESCRIPTION`, `SHOW_DELETE_CONFIRM`, `SEND_FOOTER_SOURCE_URL` | Ustawienia strony. Dla języka polskiego wpisz `pl`. |
+| `FXA_URL`, `FXA_CLIENT_ID`, `FXA_KEY_SCOPE`, `FXA_REQUIRED` | Opcjonalne logowanie OAuth z PKCE, zwrot do `/oauth`. Wymaga dostawcy obsługującego weryfikację tokenu FxA. |
 
----
+## Praca bez Dockera dla serwera WWW
 
-## Contributing
+Potrzebujesz stabilnego Rusta z rustup i uruchomionego Valkey. Poniższe polecenia zakładają wolny port 1443 oraz Valkey na porcie 6379.
 
-Pull requests are always welcome! Feel free to check out the list of "good first issues" (to be implemented).
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.131 --locked
+./build-web.sh
+VALKEY_URL=redis://127.0.0.1:6379/ cargo run --locked
+```
 
----
+Uruchamiaj serwer z katalogu głównego projektu. Po zmianie kodu klienta ponownie wykonaj `./build-web.sh`. Po zmianie `static/index.html` przebuduj również serwer.
 
-## Instances
+## Testy
 
-Find a list of public instances here: https://github.com/timvisee/send-instances/
+```sh
+cargo test --locked --workspace
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo clippy -p send-web --target wasm32-unknown-unknown -- -D warnings
+```
 
----
+Testy integracyjne wymagają działającej instancji z domyślnymi limitami i Node.js 22.15+ z WebSocket. Testy przeglądarkowe wymagają także programu unzip. Aplikacja działa bez Node.js.
 
-## Deployment
+```sh
+npm ci --prefix tests
+(cd tests && npx playwright install chromium)
+BROWSER=1 node tests/api.mjs
+node tests/browser.mjs
+```
 
-See: [docs/deployment.md](docs/deployment.md)
+Test logowania uruchamia lokalny symulator dostawcy oraz własny serwer na porcie 18446. Użyj osobnej bazy testowej Valkey.
 
-Docker quickstart: [docs/docker.md](docs/docker.md)
+```sh
+cargo build --locked
+VALKEY_URL=redis://127.0.0.1:6379/1 node tests/accounts.mjs
+```
 
-AWS example using Ubuntu Server `20.04`: [docs/AWS.md](docs/AWS.md)
+## Zakres migracji
 
----
-
-## Clients
-
-- Web: _this repository_
-- Command-line: [`ffsend`](https://github.com/timvisee/ffsend)
-- Android: _see [Android](#android) section_
-- Thunderbird: [FileLink provider for Send](https://addons.thunderbird.net/thunderbird/addon/filelink-provider-for-send/)
-
-#### Android
-
-The android implementation is contained in the `android` directory,
-and can be viewed locally for easy testing and editing by running `ANDROID=1 npm
-start` and then visiting <http://localhost:8080>. CSS and image files are
-located in the `android/app/src/main/assets` directory.
-
----
-
-## License
-
-[Mozilla Public License Version 2.0](LICENSE)
-
-[qrcode.js](https://github.com/kazuhikoarase/qrcode-generator) licensed under MIT
-
----
+- Do wdrożenia użyj nowej bazy Valkey i katalogu danych. Port nie wykonuje migracji istniejących danych Redis ani list zapisanych w starym kliencie.
+- Klient pobiera dane strumieniowo i składa wynik z obiektów Blob. Przy bardzo dużych plikach obowiązują ograniczenia pamięci i rozmiaru Blob przeglądarki. Nie przeniesiono zapisu przez stary service worker.
+- Historia pozostaje lokalna. API list kont działa, ale interfejs nie synchronizuje ich pomiędzy urządzeniami. Sesje OAuth trwają maksymalnie godzinę. Nie przeniesiono odświeżania sesji, telemetrii, eksperymentów ani wszystkich opcji wyglądu i pełnego formatowania Fluent.
+- Testy obejmują lokalny magazyn, Valkey, Chromium i symulator OAuth. S3, GCS, produkcyjny FxA i pełna zgodność z ffsend wymagają osobnej weryfikacji.
+- Android wymaga adresu zaufanej instancji HTTPS. Dla iOS ustaw ten sam `SendOrigin` w obu plikach Info.plist i skonfiguruj podpis w Xcode. Klienci mobilni ładują moduł WASM z serwera. APK debug zbudowano bez testu na telefonie. Projektu iOS nie skompilowano na Linuksie.

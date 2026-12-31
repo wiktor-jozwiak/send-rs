@@ -1,0 +1,15 @@
+{
+  "folders": [{"name": "Send · Rust + Valkey", "path": "."}],
+  "settings": {
+    "rust-analyzer.cargo.allTargets": true,
+    "files.exclude": {"**/target": true, "**/node_modules": true, "**/.gradle": true}
+  },
+  "tasks": {
+    "version": "2.0.0",
+    "tasks": [
+      {"label":"Send • Start","type":"shell","command":"docker compose up -d --build","problemMatcher":[]},
+      {"label":"Send • Stop","type":"shell","command":"docker compose stop","problemMatcher":[]},
+      {"label":"Send • Test","type":"shell","command":"cargo test --workspace","group":"test","problemMatcher":"$rustc"}
+    ]
+  }
+}

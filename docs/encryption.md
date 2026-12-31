@@ -1,6 +1,6 @@
 # File Encryption
 
-Send uses 128-bit AES-GCM encryption via the [Web Crypto API](https://developer.mozilla.org/en-US/docs/Web/API/Web_Crypto_API) to encrypt files in the browser before uploading them to the server. The code is in [app/keychain.js](../app/keychain.js).
+Send encrypts files in the browser with RustCrypto AES-128-GCM. See [the protocol crate](../crates/protocol/src/lib.rs) and [browser transfers](../crates/web/src/transfer.rs).
 
 ## Steps
 
@@ -40,7 +40,7 @@ A password may optionally be set to authenticate the download request. When a pa
 
 #### Downloader
 
-1. The browser loads the share url page, which includes an authentication nonce and indicator that the file requires a password
+1. The browser loads the share URL and requests the authentication challenge and password flag from the exists endpoint
 2. The user is prompted for the password and the signing key is derived
 3. The browser requests the metadata using the key to sign the nonce
 4. If the password was correct the metadata is returned, otherwise a 401

@@ -1,73 +1,19 @@
-##
-# Send
-#
-# License https://gitlab.com/timvisee/send/blob/master/LICENSE
-##
+FROM rust:1-trixie AS build
+WORKDIR /src
+RUN rustup target add wasm32-unknown-unknown && cargo install wasm-bindgen-cli --version 0.2.131 --locked
+COPY Cargo.toml Cargo.lock build-web.sh ./
+COPY crates crates
+COPY static static
+RUN ./build-web.sh && cargo build --locked --release -p send-server
 
-# Build project
-FROM node:26.12.1-alpine AS builder
-
-RUN set -x \
-  # Change node uid/gid
-  && apk --no-cache add shadow \
-  && groupmod -g 1001 node \
-  && usermod -u 1001 -g 1001 node
-
-RUN set -x \
-    # Add user
-    && addgroup --gid 1000 app \
-    && adduser --disabled-password \
-        --gecos '' \
-        --ingroup app \
-        --home /app \
-        --uid 1000 \
-        app
-
-COPY --chown=app:app . /app
-
-USER app
+FROM debian:13
 WORKDIR /app
-
-RUN set -x \
-    # Build
-    && PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true npm ci \
-    && npm run build
-
-# Main image
-FROM node:26.12.1-alpine
-
-RUN set -x \
-  # Change node uid/gid
-  && apk --no-cache add shadow \
-  && groupmod -g 1001 node \
-  && usermod -u 1001 -g 1001 node
-
-RUN set -x \
-    # Add user
-    && addgroup --gid 1000 app \
-    && adduser --disabled-password \
-        --gecos '' \
-        --ingroup app \
-        --home /app \
-        --uid 1000 \
-        app
-
-USER app
-WORKDIR /app
-
-COPY --chown=app:app package*.json ./
-COPY --chown=app:app app app
-COPY --chown=app:app common common
-COPY --chown=app:app public/locales public/locales
-COPY --chown=app:app server server
-COPY --chown=app:app --from=builder /app/dist dist
-
-RUN npm ci --omit=dev && npm cache clean --force
-RUN mkdir -p /app/.config/configstore
-RUN ln -s dist/version.json version.json
-
-ENV PORT=1443
-
-EXPOSE ${PORT}
-
-CMD ["node", "server/bin/prod.js"]
+COPY --from=build /src/target/release/send-server /usr/local/bin/send-server
+COPY --from=build /src/static static
+COPY public/locales public/locales
+COPY assets assets
+RUN mkdir data && chown 10001:10001 data
+USER 10001:10001
+ENV IP_ADDRESS=0.0.0.0 PORT=1443
+EXPOSE 1443
+CMD ["send-server"]

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="pl"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,noarchive"><title>Send</title>
+<link rel="icon" href="/assets/icon.svg"><link rel="manifest" href="/app.webmanifest">
+<link rel="stylesheet" href="/send.css"><script type="module" src="/start.js"></script>
+</head><body>
+<header><a href="/"><img src="/assets/icon.svg" width="38" height="38" alt=""><b id="brand">Send</b></a><a id="login" hidden href="/login"></a><span>End-to-end</span></header>
+<main>
+<section><h1 id="title">Send</h1><p id="description"></p>
+<div id="upload" hidden>
+<label id="drop"><input id="files" type="file" multiple><svg viewBox="0 0 32 32" width="38" height="38" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21V4m-7 7 7-7 7 7M4 20v5q0 3 3 3h18q3 0 3-3v-5"/></svg><strong id="pick"></strong><small id="hint"></small></label>
+<div id="selected"></div>
+<div class="row"><label><span id="expiry"></span><select id="time"></select></label><label><span id="count"></span><select id="limit"></select></label></div>
+</div>
+<div id="incoming"></div>
+<label id="security" hidden><span id="passlabel"></span><input id="password" type="password" autocomplete="off" maxlength="256"></label>
+<button id="go" hidden></button><progress hidden id="progress" max="100"></progress><a href="/" id="cancel" hidden></a>
+<p id="status" role="status">…</p>
+<div id="share" hidden><input readonly id="link" aria-label="URL"><div class="row"><button id="copy"></button><button class="light" id="qrbutton">QR</button></div><div id="qr" hidden></div><a id="again" href="/"></a></div>
+</section>
+<aside id="history" hidden><h2 id="recent"></h2><div id="items"></div></aside>
+</main><footer><a href="https://github.com/wiktor-jozwiak/send-rust" id="source">GitHub</a> · Rust + Valkey</footer>
+<noscript>Send requires WebAssembly and JavaScript.</noscript>
+</body></html>
