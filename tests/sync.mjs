@@ -90,13 +90,15 @@ async function upload(page,name){
  await page.setInputFiles('#files',{name,mimeType:'text/plain',buffer:Buffer.from('hello')});
  await page.selectOption('#limit','3');
  await page.click('#go');await page.waitForSelector('#link');
- await page.getByText(name,{exact:true}).filter({visible:true}).last().waitFor();
+ await page.locator('#share-name').filter({hasText:name}).waitFor();
+ await page.waitForFunction(name=>Array.from(document.querySelectorAll('#items a')).some(a=>a.textContent===name),name);
 }
 try{
  for(let i=0;i<60;i++){try{await fetch(base+'/__heartbeat__');break}catch{await delay(100)}}
  const a=await device();
  await upload(a,'one.txt');
  const url=await a.inputValue('#link');
+ await a.click('#again');await a.waitForSelector('#sync');
  const endpoint=base+'/api/filelist/'+kid;
  const res=await a.request.get(endpoint);
  assert.equal(res.status(),200);
@@ -129,6 +131,7 @@ try{
  assert.equal(openList(await (await b.request.get(endpoint)).body())[0].dtotal,1);
  await a.reload();
  await Promise.all([upload(a,'left.txt'),upload(b,'right.txt')]);
+ await Promise.all([a,b].map(p=>p.click('#again')));
  await delay(3100);
  await Promise.all([a,b].map(async p=>{
   await p.click('#sync');await p.waitForFunction(()=>document.querySelectorAll('#items article').length===3);

@@ -75,8 +75,8 @@ async fn main() -> anyhow::Result<()> {
         url.origin().ascii_serialization() == base,
         "BASE_URL must be an HTTP(S) origin"
     );
-    let max = num("MAX_FILE_SIZE", 2684354560);
-    let ttl = num("MAX_EXPIRE_SECONDS", 604800);
+    let max = num("MAX_FILE_SIZE", 1073741824);
+    let ttl = num("MAX_EXPIRE_SECONDS", 2592000);
     let limit = num("MAX_DOWNLOADS", 100);
     let seconds = num("DEFAULT_EXPIRE_SECONDS", 86400.min(ttl));
     let count = num("DEFAULT_DOWNLOADS", 1);
@@ -96,7 +96,7 @@ async fn main() -> anyhow::Result<()> {
             "DOWNLOADS": count,
             "EXPIRE_SECONDS": seconds,
             "DOWNLOAD_COUNTS": options("DOWNLOAD_COUNTS","1,2,3,4,5,20,50,100",count,limit),
-            "EXPIRE_TIMES_SECONDS": options("EXPIRE_TIMES_SECONDS","300,3600,86400,604800",seconds,ttl),
+            "EXPIRE_TIMES_SECONDS": options("EXPIRE_TIMES_SECONDS","3600,86400,604800,2592000",seconds,ttl),
             "ARCHIVE_NAME_PREFIX": env("ARCHIVE_NAME_PREFIX","Send-Archive"),
             "ARCHIVE_NAME_TEMPLATE": env("ARCHIVE_NAME_TEMPLATE","{prefix}")
         },

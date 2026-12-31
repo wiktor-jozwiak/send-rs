@@ -3,8 +3,8 @@ pub fn settings() -> Value {
     let mut ui = json!({
         "TITLE":env("CUSTOM_TITLE","Send"),"DESCRIPTION":env("CUSTOM_DESCRIPTION",""),
         "LOCALE":env("CUSTOM_LOCALE",""),"FOOTER_CLI_URL":env("SEND_FOOTER_CLI_URL","https://github.com/timvisee/ffsend"),
-        "FOOTER_SOURCE_URL":env("SEND_FOOTER_SOURCE_URL","https://github.com/wiktor-jozwiak/send-rust"),
-        "COLORS":{"PRIMARY":env("UI_COLOR_PRIMARY","var(--action)"),"ACCENT":env("UI_COLOR_ACCENT","var(--hover)")},
+        "FOOTER_SOURCE_URL":env("SEND_FOOTER_SOURCE_URL","https://github.com/timvisee/send"),
+        "COLORS":{"PRIMARY":env("UI_COLOR_PRIMARY","#b8bb26"),"ACCENT":env("UI_COLOR_ACCENT","#98971a")},
         "CUSTOM_ASSETS":{"custom_css":env("UI_CUSTOM_CSS","")}
     });
     for name in [

@@ -135,12 +135,12 @@ pub async fn upload() -> Result<()> {
     text("title", &tr("notifyUploadEncryptDone", "Ready"));
     text(
         "share-name",
-        &format!("{} {}", tr("copyLinkDescription", ""), name),
+        &format!("{}\n{}", tr("copyLinkDescription", ""), name),
     );
     show("share", true);
     input("link").set_value(&url);
     text("copy", &tr("copyLinkButton", "Copy link"));
-    text("again", &pair("Wyślij kolejne pliki", "Send more files"));
+    text("again", &tr("okButton", "OK"));
     click(&el("copy"), || {
         run(ui::copy(input("link").value(), el("copy")))
     });

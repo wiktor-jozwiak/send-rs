@@ -80,7 +80,12 @@ pub fn setup(ui: &Value) -> Result<()> {
         sheet.set_attribute("rel", "stylesheet")?;
         sheet.set_attribute("href", css)?;
     }
-    if let Some(url) = assets["wordmark"].as_str().filter(|v| !v.is_empty()) {
+    let wordmark = assets["wordmark"]
+        .as_str()
+        .filter(|v| !v.is_empty())
+        .or_else(|| (ui["TITLE"] == "Send").then_some("/assets/wordmark.svg#logo"));
+    if let Some(url) = wordmark {
+        el("brand").set_attribute("aria-label", &doc().title())?;
         text("brand", "");
         if url.contains('#') {
             let ns = Some("http://www.w3.org/2000/svg");

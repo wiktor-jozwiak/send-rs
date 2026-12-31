@@ -2,7 +2,7 @@
 
 Send tworzy wygasające linki do zaszyfrowanych plików. Ten port bazuje na społecznościowej wersji Firefox Send z repozytorium [wiktor-jozwiak/send-rust](https://github.com/wiktor-jozwiak/send-rust) z rewizji `8bd4ccb0`. Autorzy oryginału są wymienieni w [CONTRIBUTORS](CONTRIBUTORS). Obowiązuje licencja [MPL 2.0](LICENSE).
 
-Repozytorium `send-rs` ma własną gałąź `main`. Zachowuje historię zmian i licencję oryginału. Po publikacji ustaw `SEND_FOOTER_SOURCE_URL` na adres nowego repozytorium. Do tego czasu odsyłacz w stopce prowadzi do projektu bazowego.
+Repozytorium `send-rs` ma własną gałąź `main`. Zachowuje historię zmian i licencję oryginału. Po publikacji ustaw `SEND_FOOTER_SOURCE_URL` na adres nowego repozytorium. Do tego czasu odsyłacz w stopce prowadzi do timvisee/send, jak w send.wojkas.pl.
 
 ## Start lokalny
 
@@ -13,7 +13,7 @@ docker compose up -d --build
 curl -f http://localhost:1444/__heartbeat__
 ```
 
-Otwórz **[http://localhost:1444](http://localhost:1444)**. Wybierz plik lub przeciągnij kilka plików do okna. Po wysłaniu skopiuj cały adres wraz z fragmentem po znaku `#`. Odbiorca potrzebuje go do odszyfrowania danych. Domyślnie link pozwala na jedno pobranie i działa przez 24 godziny. Po ustawieniu hasła przekaż je osobnym kanałem.
+Otwórz **[http://localhost:1444](http://localhost:1444)**. Wybierz plik lub przeciągnij kilka plików do okna. Po wysłaniu skopiuj cały adres wraz z fragmentem po znaku `#`. Odbiorca potrzebuje go do odszyfrowania danych. Domyślny limit przesyłki wynosi 1 GiB. Dostępne czasy ważności to godzina, dzień, 7 lub 30 dni. Domyślnie link pozwala na jedno pobranie i działa przez 24 godziny. Po ustawieniu hasła przekaż je osobnym kanałem.
 
 Polecenie `docker compose stop` zatrzymuje usługi. Polecenie `docker compose start` je wznawia. Wolumeny `files` i `state` przechowują odpowiednio zaszyfrowane pliki oraz stan Valkey z AOF. Sam serwer WWW nasłuchuje na interfejsie lokalnym. Valkey pozostaje w sieci Compose.
 
@@ -42,7 +42,7 @@ Compose przekazuje zmienne wymienione w [docker-compose.yml](docker-compose.yml)
 | `VALKEY_URL` | Adres w formacie `redis://host:6379/0` lub `rediss://…` dla TLS. Nazwę schematu narzuca klient protokołu RESP. |
 | `FILE_DIR` | Katalog danych, domyślnie `data` |
 | `S3_BUCKET`, `S3_ENDPOINT`, `S3_USE_PATH_STYLE_ENDPOINT`, `GCS_BUCKET` | Alternatywny magazyn przez object_store. Ustaw poświadczenia dostawcy i wybierz jeden magazyn. |
-| `MAX_FILE_SIZE`, `MAX_FILES_PER_ARCHIVE`, `MAX_ARCHIVES_PER_USER` | Domyślnie 2684354560 bajtów, 64 pliki oraz 16 wpisów historii |
+| `MAX_FILE_SIZE`, `MAX_FILES_PER_ARCHIVE`, `MAX_ARCHIVES_PER_USER` | Domyślnie 1073741824 bajty, 64 pliki oraz 16 wpisów historii |
 | `MAX_DOWNLOADS`, `DEFAULT_DOWNLOADS`, `DOWNLOAD_COUNTS` | Maksimum, wartość początkowa i lista opcji oddzielonych przecinkiem |
 | `MAX_EXPIRE_SECONDS`, `DEFAULT_EXPIRE_SECONDS`, `EXPIRE_TIMES_SECONDS` | Analogicznie dla czasu ważności w sekundach |
 | `ARCHIVE_NAME_PREFIX`, `ARCHIVE_NAME_TEMPLATE` | Nazwa ZIP, np. `{prefix}-{datetime}-{filename}` |
@@ -88,6 +88,7 @@ Testy integracyjne wymagają działającej instancji z domyślnymi limitami i No
 npm ci --prefix tests
 (cd tests && npx playwright install chromium)
 export BASE_URL=http://localhost:1444  # Docker Compose, dla serwera natywnego użyj portu 1443
+node tests/layout.mjs
 BROWSER=1 node tests/api.mjs
 node tests/browser.mjs
 NO_STREAMS=1 node tests/browser.mjs

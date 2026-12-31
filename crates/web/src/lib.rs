@@ -148,8 +148,15 @@ fn bytes(n: u64) -> String {
     }
     let i = ((n.ilog2() / 10) as usize).min(4);
     format!(
-        "{:.1} {}",
-        n as f64 / 1024f64.powi(i as i32),
+        "{} {}",
+        {
+            let value = n as f64 / 1024f64.powi(i as i32);
+            if value.fract() == 0.0 {
+                value.to_string()
+            } else {
+                format!("{value:.1}")
+            }
+        },
         ["B", "KB", "MB", "GB", "TB"][i]
     )
 }
@@ -187,7 +194,7 @@ fn render_files() {
     let list = el("selected");
     list.set_text_content(None);
     FILES.with_borrow(|files| {
-        for (i, f) in files.iter().enumerate() {
+        for (i, f) in files.iter().enumerate().rev() {
             let row = node(&list, "div", "");
             row.set_class_name("item");
             node(&row, "span", &f.name());
@@ -314,8 +321,17 @@ fn sender(c: &Value) {
             &[("size", &bytes(number(&c["LIMITS"]["MAX_FILE_SIZE"])))],
         ),
     );
-    text("expiry", &pair("Wygasa po", "Expires after"));
-    text("count", &pair("Limit pobrań", "Download limit"));
+    let phrase = i18n::format(
+        "archiveExpiryInfo",
+        &[("downloadCount", "{N}"), ("timespan", "{T}")],
+    );
+    let (before, rest) = phrase
+        .split_once("{N}")
+        .unwrap_or(("Expires after ", " or {T}"));
+    let (between, after) = rest.split_once("{T}").unwrap_or((" or ", ""));
+    text("expiry", before);
+    text("count", between);
+    text("suffix", after);
     text("passlabel", &tr("addPassword", "Optional password"));
     input("password").set_placeholder(&tr("unlockInputPlaceholder", "Password"));
     EventListener::new(&el("protect"), "change", |_| {

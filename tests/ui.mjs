@@ -50,6 +50,7 @@ try{
  await page.click('#qrbutton');await page.waitForSelector('#modal svg');await page.click('#close');
  await page.click('#native');assert.equal(await page.evaluate(()=>window.shared.url),url);
  await page.click('#copy');assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),url);
+ await page.click("#again");
  await page.waitForSelector('#history');
  await page.locator('#items summary').click();
  assert.match(await page.textContent('#items details'),/second.txt/);
